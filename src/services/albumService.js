@@ -12,6 +12,7 @@ const addresses = require('./addressService');
 const avatars = require('./avatarService');
 const preferences = require('./preferenceService');
 const sorting = require('./sortService');
+const requests = require('./requestService');
 
 const VISIBILITY = ['private', 'link', 'public'];
 const LAYOUTS = ['rows', 'grid', 'masonry', 'timeline'];
@@ -25,7 +26,8 @@ const MISSING = 'Dieses Album gibt es nicht (mehr).';
 const cleanTitle = (value) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE) : '');
 
 const LIVE_FILE = 'd.deleted_at IS NULL';
-const publicFileSql = () => `d.deleted_at IS NULL AND d.blocked_at IS NULL AND (d.publish_at IS NULL OR d.publish_at <= ${Date.now()})`;
+const publicFileSql = () =>
+  `d.deleted_at IS NULL AND d.blocked_at IS NULL AND d.restricted = 0 AND (d.publish_at IS NULL OR d.publish_at <= ${Date.now()})`;
 
 function present(row, extra = {}) {
   const base = settings.get('site.baseUrl');
@@ -47,6 +49,7 @@ function present(row, extra = {}) {
     rule: ruleOf(row),
     layout: layoutOf(row),
     comments: row.comments === null || row.comments === undefined ? null : Boolean(Number(row.comments)),
+    requestId: row.request_id ? Number(row.request_id) : null,
     ...extra,
   };
 }
@@ -94,7 +97,14 @@ async function smartWhere(row, { publicOnly = false, now = Date.now() } = {}) {
   const rule = ruleOf(row);
   const owner = await db.get('SELECT username FROM users WHERE id = ?', [row.user_id]);
   if (!rule || !owner) return null;
-  const conditions = ['d.username = ?', LIVE_FILE, 'd.password_hash IS NULL', 'd.max_views IS NULL', "LOWER(d.filename) NOT LIKE '%.mse'"];
+  const conditions = [
+    'd.username = ?',
+    LIVE_FILE,
+    'd.password_hash IS NULL',
+    'd.max_views IS NULL',
+    'd.restricted = 0',
+    "LOWER(d.filename) NOT LIKE '%.mse'",
+  ];
   const params = [owner.username];
   if (publicOnly) conditions.push(publicFileSql());
   if (rule.tag) {
@@ -261,9 +271,30 @@ async function filesOf(albumId, { publicOnly = false, domain = null } = {}) {
   return files.withTags(rows, { domain });
 }
 
+async function contributionOf(row) {
+  if (!row.request_id || !requests.enabled() || row.rule) return null;
+  const request = await db.get('SELECT * FROM upload_requests WHERE id = ? AND user_id = ?', [row.request_id, row.user_id]);
+  if (!request || requests.stateOf(request) !== 'open') return null;
+  return requests.present(request);
+}
+
+async function setContribution(user, row, on) {
+  if (!on) {
+    if (row.request_id) await requests.update(user, row.request_id, { closed: true }).catch(() => null);
+    return null;
+  }
+  if (row.rule) throw badRequest('Smarte Alben füllen sich selbst und nehmen keine Uploads an.', { field: 'guestUpload' });
+  if (row.request_id) {
+    const reopened = await requests.update(user, row.request_id, { closed: false, albumId: row.id }).catch(() => null);
+    if (reopened && reopened.state === 'open') return reopened.id;
+  }
+  const created = await requests.create(user, { title: row.title, types: 'media', albumId: row.id, askName: false, notify: true });
+  return created.id;
+}
+
 async function get(user, id) {
   const row = await accessible(user, id);
-  const items = await filesOf(row.id);
+  const items = (await filesOf(row.id)).filter((item) => !item.private || item.username === user.username);
   const members = await membersOf(row.id);
   const contributors = [...new Set(items.map((item) => item.username))];
   const pictures = await avatars.urlsFor([row.owner_name, ...contributors, ...members.map((member) => member.username)]);
@@ -273,6 +304,10 @@ async function get(user, id) {
     memberList: members,
     contributors,
     avatars: Object.fromEntries(pictures),
+    guestUpload: row.member_role ? null : await contributionOf(row),
+    subscribers: row.member_role
+      ? null
+      : await db.count('SELECT COUNT(*) FROM album_subscribers WHERE album_id = ? AND confirmed_at IS NOT NULL', [row.id]),
   });
 }
 
@@ -296,6 +331,11 @@ async function update(user, id, patch = {}) {
     if (patch.comments !== null && typeof patch.comments !== 'boolean')
       throw badRequest('Erwartet wird an, aus oder Standard.', { field: 'comments' });
     fields.comments = patch.comments === null ? null : patch.comments ? 1 : 0;
+  }
+  if (patch.guestUpload !== undefined) {
+    if (typeof patch.guestUpload !== 'boolean') throw badRequest('Erwartet wird an oder aus.', { field: 'guestUpload' });
+    const requestId = await setContribution(user, row, patch.guestUpload);
+    if (requestId) fields.request_id = requestId;
   }
   if (patch.layout !== undefined) {
     if (patch.layout !== null && !LAYOUTS.includes(patch.layout)) throw badRequest('Diese Anordnung gibt es nicht.', { field: 'layout' });
@@ -338,7 +378,9 @@ async function update(user, id, patch = {}) {
 
 async function remove(user, id) {
   const row = await owned(user, id);
+  if (row.request_id) await requests.update(user, row.request_id, { closed: true, albumId: null }).catch(() => null);
   await db.transaction(async (tx) => {
+    await tx.run('DELETE FROM album_subscribers WHERE album_id = ?', [row.id]);
     await tx.run('DELETE FROM album_files WHERE album_id = ?', [row.id]);
     await tx.run('DELETE FROM album_members WHERE album_id = ?', [row.id]);
     await tx.run("DELETE FROM stats_daily WHERE kind = 'a' AND ref_id = ?", [row.id]);
@@ -526,7 +568,7 @@ function publicFile(file, { taken = false } = {}) {
         ? file.urls.preview
         : null,
     artist: guarded || file.type !== 'audio' || !file.audio ? null : file.audio.artist || null,
-    direct: guarded ? null : file.urls.direct,
+    direct: guarded ? null : file.urls.display || file.urls.direct,
     playback: guarded ? null : file.urls.playback || null,
     download: guarded ? null : file.urls.download,
   };
@@ -542,8 +584,10 @@ async function publicView(req, row, { domain = null } = {}) {
   const items = listed.map((file) => ({ ...publicFile(file, { taken: dated.has(file.username) }), username: file.username }));
   const contributors = [...new Set(items.map((item) => item.username).filter((name) => name && (!owner || name !== owner.username)))];
   const pictures = await avatars.urlsFor([...(owner ? [owner.username] : []), ...contributors]);
+  const contribution = await contributionOf(row);
   return {
     album: {
+      contribute: contribution ? contribution.url : null,
       avatars: Object.fromEntries(pictures),
       id: row.id,
       code: row.code,
@@ -570,6 +614,18 @@ async function zipRecords(row) {
   return rows.filter((file) => !protection.isProtected(file) && (!file.expires_at || Number(file.expires_at) > now));
 }
 
+async function recordsOf(user, id) {
+  const row = await accessible(user, id);
+  const now = Date.now();
+  const live = (file) => !file.expires_at || Number(file.expires_at) > now;
+  if (row.rule) return { row, records: (await smartRows(row)).filter(live) };
+  const records = await db.all(
+    `SELECT d.* FROM album_files f JOIN file_data d ON d.id = f.file_id WHERE f.album_id = ? AND ((d.username = ? AND ${LIVE_FILE}) OR (${publicFileSql()} AND d.password_hash IS NULL AND d.max_views IS NULL)) ORDER BY f.sort_order, f.added_at, d.id`,
+    [row.id, user.username]
+  );
+  return { row, records: records.filter(live) };
+}
+
 async function archiveRecords(user, id) {
   const row = await accessible(user, id);
   const now = Date.now();
@@ -578,8 +634,8 @@ async function archiveRecords(user, id) {
     return { row, records };
   }
   const rows = await db.all(
-    `SELECT d.* FROM album_files f JOIN file_data d ON d.id = f.file_id WHERE f.album_id = ? AND ${publicFileSql()} ORDER BY f.sort_order, f.added_at, d.id`,
-    [row.id]
+    `SELECT d.* FROM album_files f JOIN file_data d ON d.id = f.file_id WHERE f.album_id = ? AND (${publicFileSql()} OR (d.username = ? AND ${LIVE_FILE})) ORDER BY f.sort_order, f.added_at, d.id`,
+    [row.id, user.username]
   );
   const records = rows.filter(
     (file) => (file.username === user.username || !protection.isProtected(file)) && (!file.expires_at || Number(file.expires_at) > now)
@@ -630,4 +686,5 @@ module.exports = {
   publicAlbums,
   zipRecords,
   archiveRecords,
+  recordsOf,
 };

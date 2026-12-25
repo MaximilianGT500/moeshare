@@ -187,6 +187,14 @@ async function read(source) {
   return meta && meta.exif ? parse(meta.exif) : null;
 }
 
+const PANORAMA = /ProjectionType(?:>|=["'])\s*equirectangular/i;
+
+function projectionOf(meta) {
+  if (!meta || !meta.xmp || !meta.width || !meta.height) return '';
+  const ratio = meta.width / meta.height;
+  return PANORAMA.test(meta.xmp.toString('utf8')) && ratio > 1.9 && ratio < 2.1 ? 'equirect' : '';
+}
+
 function stored(raw) {
   if (typeof raw !== 'string' || !raw) return null;
   try {
@@ -197,4 +205,4 @@ function stored(raw) {
   }
 }
 
-module.exports = { parse, read, stored };
+module.exports = { parse, read, stored, projectionOf };

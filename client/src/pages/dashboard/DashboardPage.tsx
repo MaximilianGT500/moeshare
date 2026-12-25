@@ -31,13 +31,17 @@ import type { Album, DashboardBoot, FileItem, TagCount, UserStats } from '../../
 import {
   ApiError,
   bulkFiles,
+  describeFiles,
+  errorMessage,
   fetchTags,
   fetchUserStats,
   listAlbums,
   listFiles,
   updateFile,
+  waitForJob,
   zipUrl,
   type ClipResult,
+  type ConvertResult,
   type SortKey,
   type TypeFilter,
   type UploadResponse,
@@ -54,7 +58,10 @@ import { ShareCodesDialog, type ShareTarget } from '../../components/ShareCodesD
 import { EditFileDialog } from './EditFileDialog';
 import { TextDialog } from './TextDialog';
 import { AlbumPickerDialog, AlbumsView } from './albums';
-import { LinkDialog, LinksView } from './links';
+import { LinkDialog } from './links';
+import { LinksSection, SharesDialog, type LinksPart } from './shares';
+import { ConvertDialog } from './convert';
+import { CollageDialog, PdfDialog } from './compose';
 import { EMPTY_PREFS, UploadOptionsDialog, describePrefs, prefsActive, toUploadOptions, type UploadPrefs } from './options';
 import { useDebouncedValue, useHotkey, useInView, useNow } from '../../lib/hooks';
 import { mix } from '../../lib/color';
@@ -140,12 +147,15 @@ const SECTION_HASH: Record<Section, string> = {
   cleanup: '#aufraeumen',
 };
 
+const SHARES_HASH = '#freigaben';
+
 function sectionFromHash(boot: DashboardBoot): { section: Section; album: number | null } {
   const hash = window.location.hash;
   const album = /^#album=(\d+)$/.exec(hash);
   if (album && boot.options.albums) return { section: 'albums', album: Number(album[1]) };
   if (hash === '#alben' && boot.options.albums) return { section: 'albums', album: null };
   if (hash === '#links' && boot.options.links) return { section: 'links', album: null };
+  if (hash === SHARES_HASH && boot.options.shareLinks) return { section: 'links', album: null };
   if (hash === '#anfragen' && boot.options.requests) return { section: 'requests', album: null };
   if (hash === '#statistik' && boot.options.stats) return { section: 'stats', album: null };
   if (hash === '#papierkorb' && boot.options.trash) return { section: 'trash', album: null };
@@ -259,6 +269,13 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
   const [clipFile, setClipFile] = useState<FileItem | null>(null);
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   const [uploadRound, setUploadRound] = useState(0);
+  const [linksPart, setLinksPart] = useState<LinksPart>(window.location.hash === SHARES_HASH ? 'shares' : 'short');
+  const [sharesFile, setSharesFile] = useState<FileItem | null>(null);
+  const [sharesVersion, setSharesVersion] = useState(0);
+  const [convertFile, setConvertFile] = useState<FileItem | null>(null);
+  const [collage, setCollage] = useState<FileItem[] | null>(null);
+  const [pdf, setPdf] = useState<FileItem[] | null>(null);
+  const [describing, setDescribing] = useState(false);
 
   useEffect(
     () => setOptions({ ...toUploadOptions(prefs), ...(section === 'albums' && albumOpen ? { album: albumOpen } : {}) }),
@@ -270,6 +287,7 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
       const next = sectionFromHash(boot);
       setSection(next.section);
       setAlbumOpen(next.album);
+      if (next.section === 'links') setLinksPart(window.location.hash === SHARES_HASH ? 'shares' : 'short');
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -324,11 +342,18 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
   const anchorIndex = useRef<number | null>(null);
   const statusRef = useRef(status);
   statusRef.current = status;
+  const filesRef = useRef(files);
+  filesRef.current = files;
 
   const selecting = selectMode || selected.size > 0;
   const filtered = !!search || type !== '' || !!tag || starredOnly || scheduledOnly || altOnly || !!color || !!range;
-  const overlay = viewerIndex !== null || !!imageEdit || !!versionsFile || !!clipFile;
+  const overlay =
+    viewerIndex !== null || !!imageEdit || !!versionsFile || !!clipFile || !!convertFile || !!sharesFile || !!collage || !!pdf;
   const trashOn = boot.options.trash;
+  const reading = useMemo(
+    () => ({ ocr: Boolean(boot.options.ocr), transcribe: Boolean(boot.options.transcribe) }),
+    [boot.options.ocr, boot.options.transcribe]
+  );
   const canEditImage = useCallback(
     (file: FileItem) => file.type === 'image' && !file.isGif && boot.options.editable.includes(`.${extensionOf(file.filename)}`),
     [boot.options.editable]
@@ -384,10 +409,17 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
           to: range?.to ?? null,
         });
         if (id !== requestId.current) return;
+        const before = filesRef.current;
         setFiles(res.files);
         setPage(res.page);
         setHasMore(res.hasNext);
         setTotal(res.total);
+        setViewer((current) => {
+          const shown = current ? before[current.index] : null;
+          if (!current || !shown) return current;
+          const index = res.files.findIndex((file) => file.id === shown.id);
+          return index >= 0 ? { ...current, index } : null;
+        });
         if (freshNames.length) {
           setFresh(new Set(freshNames));
           window.setTimeout(() => setFresh(new Set()), 2600);
@@ -584,6 +616,10 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
 
   const allSelected = files.length > 0 && files.every((f) => selected.has(f.filename));
   const selectedFiles = useMemo(() => files.filter((f) => selected.has(f.filename)), [files, selected]);
+  const selectedPictures = useMemo(
+    () => selectedFiles.filter((file) => file.type === 'image' && !file.blocked && file.sealedKey === undefined),
+    [selectedFiles]
+  );
 
   const restoreFiles = useCallback(
     async (ids: number[]) => {
@@ -922,6 +958,23 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
     []
   );
 
+  const togglePrivate = useCallback(
+    async (file: FileItem) => {
+      try {
+        const { file: updated } = await updateFile(file.id, { private: !file.private });
+        replaceFile(updated);
+        toast(updated.private ? t('Jetzt privat, die alte Adresse geht nur noch für dich') : t('Jetzt öffentlich'), {
+          variant: 'success',
+          action:
+            updated.private && boot.options.shareLinks ? { label: t('Freigabelink'), onClick: () => setSharesFile(updated) } : undefined,
+        });
+      } catch (error) {
+        fail(error);
+      }
+    },
+    [replaceFile, toast, fail, boot.options.shareLinks]
+  );
+
   const toggleWarning = useCallback(
     async (file: FileItem) => {
       try {
@@ -952,6 +1005,52 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
     [replaceFile, reload, refreshStats, toast]
   );
 
+  const convertDone = useCallback(
+    (result: ConvertResult) => {
+      const text =
+        result.file.type === 'audio'
+          ? t('Ton als MP3 gespeichert, {size}', { size: formatBytes(result.after) })
+          : t('Umgewandelt: {after} statt {before}', { after: formatBytes(result.after), before: formatBytes(result.before) });
+      if (result.kind === 'version') replaceFile(result.file);
+      else reload([result.file.filename]);
+      toast(text, {
+        variant: 'success',
+        duration: 9000,
+        action: { label: t('Link kopieren'), onClick: () => void copyText(result.file.urls.view) },
+      });
+      refreshStats();
+    },
+    [replaceFile, reload, refreshStats, toast]
+  );
+
+  const describeSelected = useCallback(async () => {
+    const ids = selectedFiles.filter((file) => file.type === 'image').map((file) => file.id);
+    if (!ids.length || describing) return;
+    setDescribing(true);
+    toast(tn(ids.length, 'Ein Bild wird beschrieben', '{count} Bilder werden beschrieben'), { variant: 'info' });
+    try {
+      const { job } = await describeFiles(ids);
+      const finished = await waitForJob<{ described: number; skipped: number; failed: number }>(job.id, () => {}, { interval: 1500 });
+      if (finished.state === 'error' || !finished.result) throw new Error(finished.error?.message);
+      const { described, failed } = finished.result;
+      toast(
+        failed
+          ? t('{described} beschrieben, {failed} nicht gelungen', { described: formatNumber(described), failed: formatNumber(failed) })
+          : described
+            ? tn(described, 'Ein Bild beschrieben', '{count} Bilder beschrieben')
+            : t('Alle Bilder hatten schon einen Alternativtext.'),
+        { variant: failed ? 'error' : 'success' }
+      );
+      reload();
+      refreshStats();
+      refreshTags();
+    } catch (failure) {
+      toast(errorMessage(failure), { variant: 'error' });
+    } finally {
+      setDescribing(false);
+    }
+  }, [selectedFiles, describing, toast, reload, refreshStats, refreshTags]);
+
   const runBulk = useCallback(
     async (action: string, extra: { tags?: string[]; expires?: string; password?: string; warning?: string } = {}) => {
       const ids = selectedFiles.map((file) => file.id);
@@ -971,7 +1070,11 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
                     ? tn(res.count, '1 Datei hat jetzt eine Inhaltswarnung', '{count} Dateien haben jetzt eine Inhaltswarnung')
                     : action === 'unwarn'
                       ? tn(res.count, 'Inhaltswarnung bei 1 Datei entfernt', 'Inhaltswarnung bei {count} Dateien entfernt')
-                      : tn(res.count, '1 Datei geändert', '{count} Dateien geändert'),
+                      : action === 'private'
+                        ? tn(res.count, '1 Datei ist jetzt privat', '{count} Dateien sind jetzt privat')
+                        : action === 'public'
+                          ? tn(res.count, '1 Datei ist jetzt öffentlich', '{count} Dateien sind jetzt öffentlich')
+                          : tn(res.count, '1 Datei geändert', '{count} Dateien geändert'),
           { variant: 'success' }
         );
         reload();
@@ -1008,6 +1111,9 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
             onAlbum={boot.options.albums ? () => setAlbumPicker(selectedFiles.map((f) => f.id)) : undefined}
             onBulk={setBulk}
             onQuick={(action: QuickAction) => runBulk(action)}
+            onCollage={selectedPictures.length > 1 ? () => setCollage(selectedPictures) : undefined}
+            onPdf={selectedPictures.length ? () => setPdf(selectedPictures) : undefined}
+            onDescribe={boot.options.describe && selectedPictures.length && !describing ? () => void describeSelected() : undefined}
             zipHref={boot.options.zip ? zipUrl(selectedFiles.map((f) => f.id)) : undefined}
             trash={trashOn}
             profiles={boot.options.profiles}
@@ -1107,7 +1213,7 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
         <ScrollTabs value={section} onChange={(next) => goSection(next)} label={t('Bereiche')}>
           <Tab value="files" label={t('Dateien')} />
           {boot.options.albums && <Tab value="albums" label={t('Alben')} />}
-          {boot.options.links && <Tab value="links" label={t('Links')} />}
+          {(boot.options.links || boot.options.shareLinks) && <Tab value="links" label={t('Links')} />}
           {boot.options.requests && <Tab value="requests" label={t('Anfragen')} />}
           {boot.options.stats && <Tab value="stats" label={t('Statistik')} />}
           <Tab value="cleanup" label={t('Aufräumen')} />
@@ -1145,7 +1251,23 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
       {section === 'albums' && (
         <AlbumsView openId={albumOpen} onOpen={(id) => goSection('albums', id)} info={boot.options} refreshKey={uploadRound} />
       )}
-      {section === 'links' && <LinksView info={boot.options} version={linksVersion} />}
+      {section === 'links' && (
+        <LinksSection
+          info={boot.options}
+          version={linksVersion}
+          sharesVersion={sharesVersion}
+          part={linksPart}
+          onPart={(part) => {
+            setLinksPart(part);
+            window.history.replaceState(
+              null,
+              '',
+              window.location.pathname + window.location.search + (part === 'shares' ? SHARES_HASH : SECTION_HASH.links)
+            );
+          }}
+          onOpen={setSharesFile}
+        />
+      )}
       {section === 'requests' && <RequestsView />}
       {section === 'stats' && (
         <InsightsView
@@ -1297,6 +1419,9 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
         onStar={toggleStar}
         onFrame={(file) => setCodesFor(shareTargetOf(file))}
         onEmail={boot.site.mailShare ? (file) => setEmailTarget({ kind: 'file', id: file.id, name: displayName(file) }) : undefined}
+        onShares={boot.options.shareLinks ? setSharesFile : undefined}
+        onPrivate={togglePrivate}
+        onConvert={boot.options.clips ? setConvertFile : undefined}
         trash={trashOn}
       />
 
@@ -1344,12 +1469,65 @@ function Dashboard({ boot, registerRoutes }: DashboardProps) {
         onStar={toggleStar}
         onCodes={(file) => setCodesFor(shareTargetOf(file))}
         onEmail={boot.site.mailShare ? (file) => setEmailTarget({ kind: 'file', id: file.id, name: displayName(file) }) : undefined}
+        onShares={boot.options.shareLinks ? setSharesFile : undefined}
+        onPrivate={togglePrivate}
+        onConvert={boot.options.clips ? setConvertFile : undefined}
+        onChanged={replaceFile}
+        reading={reading}
         trash={trashOn}
-        paused={!!imageEdit || !!versionsFile || !!clipFile || !!subtitlesFile || !!posterFile || !!codesFor || !!emailTarget}
+        paused={
+          !!imageEdit ||
+          !!versionsFile ||
+          !!clipFile ||
+          !!subtitlesFile ||
+          !!posterFile ||
+          !!codesFor ||
+          !!emailTarget ||
+          !!sharesFile ||
+          !!convertFile
+        }
         tracksVersion={tracksVersion}
       />
 
       <PosterDialog file={posterFile} onClose={() => setPosterFile(null)} onSaved={replaceFile} />
+
+      <SharesDialog
+        file={sharesFile}
+        info={boot.options}
+        onClose={() => setSharesFile(null)}
+        onChanged={(updated) => {
+          replaceFile(updated);
+          setSharesFile((current) => (current && current.id === updated.id ? updated : current));
+        }}
+        onCount={() => setSharesVersion((value) => value + 1)}
+      />
+
+      <ConvertDialog file={convertFile} versions={boot.options.versions} onClose={() => setConvertFile(null)} onDone={convertDone} />
+
+      <CollageDialog
+        files={collage}
+        resized={Boolean(boot.options.transforms)}
+        onClose={() => setCollage(null)}
+        onFile={(file) => {
+          clearSelection();
+          enqueue([file]);
+        }}
+      />
+
+      <PdfDialog
+        files={pdf}
+        ocr={Boolean(boot.options.ocr)}
+        onClose={() => setPdf(null)}
+        onDone={(result) => {
+          clearSelection();
+          reload([result.file.filename]);
+          refreshStats();
+          toast(t('PDF gespeichert'), {
+            variant: 'success',
+            action: { label: t('Öffnen'), onClick: () => window.open(result.file.urls.view, '_blank', 'noopener') },
+          });
+        }}
+      />
 
       <SubtitlesDialog
         file={subtitlesFile}

@@ -27,6 +27,7 @@ import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import TimerOutlined from '@mui/icons-material/TimerOutlined';
 import ChatBubbleOutlineRounded from '@mui/icons-material/ChatBubbleOutlineRounded';
 import AutoDeleteOutlined from '@mui/icons-material/AutoDeleteOutlined';
+import PhotoAlbumOutlined from '@mui/icons-material/PhotoAlbumOutlined';
 import type { NotifyKey } from '../../lib/types';
 import { readBoot } from '../../lib/boot';
 import {
@@ -87,6 +88,13 @@ const EVENTS: PushEvent[] = [
     icon: <ChatBubbleOutlineRounded />,
     label: t('Kommentare zu deinen Uploads'),
     description: t('Gesammelt, wenn jemand deine Dateien oder Alben kommentiert hat.'),
+  },
+  {
+    key: 'albums',
+    admin: false,
+    icon: <PhotoAlbumOutlined />,
+    label: t('Neues in abonnierten Alben'),
+    description: t('Gesammelt, wenn in einem Album, das du abonniert hast, Bilder dazugekommen sind.'),
   },
   {
     key: 'memories',
@@ -232,7 +240,7 @@ function OtherDevice({
   );
 }
 
-export function PushSection({ isAdmin }: { isAdmin: boolean }) {
+export function PushSection({ isAdmin, subscriptions = false }: { isAdmin: boolean; subscriptions?: boolean }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [support] = useState(pushSupport);
@@ -259,7 +267,12 @@ export function PushSection({ isAdmin }: { isAdmin: boolean }) {
   const current = hash ? state.devices.find((device) => device.endpointHash === hash) || null : null;
   const others = state.devices.filter((device) => device !== current);
   const site = readBoot().site;
-  const hidden: Partial<Record<NotifyKey, boolean>> = { reactions: !site.reactions, comments: !site.comments, retention: !site.retention };
+  const hidden: Partial<Record<NotifyKey, boolean>> = {
+    reactions: !site.reactions,
+    comments: !site.comments,
+    retention: !site.retention,
+    albums: !subscriptions,
+  };
   const events = EVENTS.filter((event) => (isAdmin || !event.admin) && !hidden[event.key]);
 
   const enable = async () => {

@@ -1,8 +1,9 @@
 'use strict';
 
 const crypto = require('crypto');
+const memes = require('./memes');
 
-const STYLES = ['uuid', 'random', 'words', 'emoji', 'invisible', 'original'];
+const STYLES = ['uuid', 'random', 'words', 'emoji', 'invisible', 'original', ...memes.FUN_STYLES, 'own'];
 const LINK_STYLES = STYLES.filter((style) => style !== 'original');
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -72,8 +73,11 @@ function originalSlug(original, extension) {
   return stem ? `${stem}${ext}` : null;
 }
 
-function generate(style, { filename = '', original = '', extension = '', language = 'de', attempt = 0 } = {}) {
+function generate(style, { filename = '', original = '', extension = '', language = 'de', attempt = 0, phrases = [] } = {}) {
+  if (memes.FUN_STYLES.includes(style)) return memes.generate(style, { language, attempt });
   switch (style) {
+    case 'own':
+      return memes.own(phrases, { language, original, attempt }) || memes.generate('memes', { language, attempt });
     case 'random':
       return randomString(8 + Math.floor(attempt / 3));
     case 'words': {
@@ -117,6 +121,16 @@ const isSlug = (value) =>
 
 const displayPath = (slug) => String(slug).replace(/[%?#\s"<>\\^`{|}]/g, (char) => encodeURIComponent(char));
 
+function examples(style, { count = 6, language = 'de', phrases = [] } = {}) {
+  const found = new Set();
+  const samples = { original: language === 'en' ? 'beach day.jpg' : 'tag am meer.jpg', extension: '.jpg' };
+  for (let round = 0; round < count * 4 && found.size < count; round += 1) {
+    const slug = generate(style, { ...samples, language, phrases, filename: style === 'uuid' ? `${crypto.randomUUID()}.jpg` : '' });
+    if (slug) found.add(slug);
+  }
+  return [...found];
+}
+
 const isInvisible = (slug) => INVISIBLE_PATTERN.test(slug);
 
-module.exports = { STYLES, LINK_STYLES, generate, unique, randomString, isSlug, isInvisible, displayPath, originalSlug };
+module.exports = { STYLES, LINK_STYLES, examples, generate, unique, randomString, isSlug, isInvisible, displayPath, originalSlug };

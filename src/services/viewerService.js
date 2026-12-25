@@ -26,6 +26,10 @@ const summary = (user) => ({
     stats: settings.get('stats.enabled'),
     trash: settings.get('trash.enabled'),
     texts: settings.get('uploads.texts'),
+    shareLinks: settings.get('uploads.shareLinks'),
+    webdav: settings.get('uploads.webdav'),
+    extension: settings.get('uploads.extension'),
+    docs: settings.get('api.docs') !== 'off',
   },
 });
 

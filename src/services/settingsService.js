@@ -9,6 +9,7 @@ const { readLegacyEnv } = require('../lib/legacyEnv');
 const { DEFAULT_TEMPLATE, normalizeTemplate } = require('../lib/embedTemplate');
 const { DEFAULT_DESIGN, normalizeDesign } = require('../lib/viewDesign');
 const { STYLES, LINK_STYLES } = require('../lib/slugs');
+const { MAX_PHRASES, cleanPhrase } = require('../lib/memes');
 const { EXPIRY_CHOICES } = require('../lib/expiry');
 const secrets = require('../lib/secrets');
 
@@ -58,6 +59,13 @@ const clientId = (max = 200) => ({
   patternMessage: 'Die Client-ID enthält keine Leerzeichen.',
 });
 
+const AI_MODEL = /^[\w./:@+-]+$/;
+const AI_MODEL_MESSAGE = 'Der Name des Modells enthält keine Leerzeichen, z. B. qwen3-vl:4b.';
+const ocrLanguage = (item) => {
+  const text = String(item).trim();
+  return /^[A-Za-z0-9_]{2,20}$/.test(text) ? text : null;
+};
+
 const OAUTH_PROVIDERS = ['discord', 'github', 'google', 'microsoft', 'gitlab', 'oidc'];
 
 const DEFINITIONS = {
@@ -99,6 +107,7 @@ const DEFINITIONS = {
   'uploads.preview': { type: 'bool', default: true },
   'uploads.removeMetadata': { type: 'bool', default: true },
   'uploads.urlStyle': { type: 'enum', values: STYLES, default: 'uuid' },
+  'uploads.phrases': { type: 'list', item: cleanPhrase, max: MAX_PHRASES, default: [] },
   'uploads.defaultExpiry': { type: 'enum', values: EXPIRY_CHOICES, default: 'never' },
   'uploads.maxExpiry': { type: 'enum', values: EXPIRY_CHOICES, default: 'never' },
   'uploads.texts': { type: 'bool', default: true },
@@ -111,7 +120,28 @@ const DEFINITIONS = {
     type: 'list',
     item: extension,
     max: 40,
-    default: ['.jpg', '.jpeg', '.png', '.bmp', '.svg', '.webp', '.tiff', '.avif'],
+    default: [
+      '.jpg',
+      '.jpeg',
+      '.png',
+      '.bmp',
+      '.svg',
+      '.webp',
+      '.tif',
+      '.tiff',
+      '.avif',
+      '.heic',
+      '.heif',
+      '.psd',
+      '.cr2',
+      '.cr3',
+      '.nef',
+      '.arw',
+      '.dng',
+      '.orf',
+      '.rw2',
+      '.raf',
+    ],
   },
   'uploads.formats.video': { type: 'list', item: extension, max: 40, default: ['.mp4', '.webm', '.mov', '.mkv', '.avi', '.wmv'] },
   'uploads.formats.audio': {
@@ -132,6 +162,10 @@ const DEFINITIONS = {
   'uploads.versions': { type: 'bool', default: true },
   'uploads.versionsKeep': { type: 'int', min: 1, max: 100, default: 10 },
   'uploads.phone': { type: 'bool', default: true },
+  'uploads.webdav': { type: 'bool', default: true },
+  'uploads.terminal': { type: 'bool', default: true },
+  'uploads.shareLinks': { type: 'bool', default: true },
+  'uploads.extension': { type: 'bool', default: true },
 
   'images.optimize': { type: 'bool', default: false },
   'images.format': { type: 'enum', values: ['keep', 'webp', 'avif'], default: 'webp' },
@@ -139,10 +173,21 @@ const DEFINITIONS = {
   'images.maxDimension': { type: 'int', min: 0, max: 30000, default: 0 },
   'images.keepOriginal': { type: 'bool', default: false },
   'images.watermarks': { type: 'bool', default: true },
+  'images.convertHeic': { type: 'bool', default: true },
   'images.transforms': { type: 'bool', default: true },
   'images.transformCache': { type: 'bytes', default: 512 * 1024 * 1024 },
 
   'search.content': { type: 'bool', default: true },
+  'ocr.enabled': { type: 'bool', default: true },
+  'ocr.languages': { type: 'list', item: ocrLanguage, max: 8, default: ['deu', 'eng'] },
+
+  'ai.enabled': { type: 'bool', default: false },
+  'ai.baseUrl': { type: 'url', default: '', allowEmpty: true },
+  'ai.apiKey': { type: 'secret', default: '', max: 400 },
+  'ai.visionModel': { type: 'string', default: '', allowEmpty: true, max: 120, pattern: AI_MODEL, patternMessage: AI_MODEL_MESSAGE },
+  'ai.autoDescribe': { type: 'bool', default: false },
+  'ai.speechUrl': { type: 'url', default: '', allowEmpty: true },
+  'ai.speechModel': { type: 'string', default: '', allowEmpty: true, max: 120, pattern: AI_MODEL, patternMessage: AI_MODEL_MESSAGE },
   'export.enabled': { type: 'bool', default: true },
 
   'clamav.enabled': { type: 'bool', default: false },
@@ -168,6 +213,7 @@ const DEFINITIONS = {
   'auth.registration': { type: 'enum', values: ['closed', 'invite', 'open'], default: 'invite' },
   'auth.sessionDays': { type: 'int', min: 1, max: 365, default: 30 },
   'auth.passwordMinLength': { type: 'int', min: 8, max: 64, default: 10 },
+  'auth.breachCheck': { type: 'bool', default: false },
   'auth.enforceMfa': { type: 'enum', values: ['off', 'admins', 'all'], default: 'off' },
   'auth.passkeys': { type: 'bool', default: true },
   'auth.tokenLogin': { type: 'bool', default: false },
@@ -378,6 +424,15 @@ const DEFINITIONS = {
   'links.interstitial': { type: 'enum', values: ['off', 'always'], default: 'off' },
 
   'albums.enabled': { type: 'bool', default: true },
+  'albums.subscriptions': { type: 'bool', default: true },
+  'api.docs': { type: 'enum', values: ['public', 'users', 'off'], default: 'users' },
+
+  'guests.enabled': { type: 'bool', default: false },
+  'guests.account': { type: 'string', default: '', allowEmpty: true, max: 64 },
+  'guests.maxFileBytes': { type: 'bytes', default: 25 * 1024 * 1024 },
+  'guests.expiry': { type: 'enum', values: EXPIRY_CHOICES.filter((choice) => choice !== 'never'), default: '7d' },
+  'guests.perDay': { type: 'int', min: 1, max: 1000, default: 20 },
+  'guests.types': { type: 'enum', values: ['any', 'media', 'images'], default: 'media' },
 
   'storage.driver': { type: 'enum', values: ['local', 's3'], default: 'local' },
   'storage.s3.endpoint': { type: 'url', default: '', allowEmpty: true },

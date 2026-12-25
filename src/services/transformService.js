@@ -7,7 +7,8 @@ const sharp = require('sharp');
 const config = require('../config');
 const logger = require('../lib/logger');
 const { badRequest, tooManyRequests } = require('../lib/errors');
-const { extensionOf } = require('../lib/storage');
+const { extensionOf, filePaths } = require('../lib/storage');
+const stills = require('../lib/stills');
 const settings = require('./settingsService');
 const storage = require('./storageService');
 
@@ -77,7 +78,8 @@ function parse(query) {
 }
 
 function supports(record) {
-  return SOURCES.has(extensionOf(record.filename).toLowerCase());
+  const ext = extensionOf(record.filename).toLowerCase();
+  return SOURCES.has(ext) || stills.special(ext);
 }
 
 function visitor(req) {
@@ -182,6 +184,16 @@ async function source(record, relative, file) {
   return null;
 }
 
+async function picture(record, relative, file) {
+  if (!stills.special(extensionOf(record.filename))) return source(record, relative, file);
+  const { preview } = filePaths(record.username, record.filename);
+  if (fs.existsSync(preview)) return preview;
+  if (record.storage === 's3' && storage.hasVariant(record, 'preview')) {
+    return storage.readRemote(`${record.username}/preview/${record.filename}`);
+  }
+  return fs.existsSync(file) ? stills.source(file, extensionOf(record.filename)) : null;
+}
+
 function encode(pipeline, format, quality) {
   if (format === 'jpeg') return pipeline.jpeg({ quality, mozjpeg: true });
   if (format === 'png') return pipeline.png({ compressionLevel: 9, palette: quality < 90 });
@@ -231,7 +243,7 @@ async function send(req, res, record, { relative, file, cacheControl }) {
     assertBudget(req);
     await slot();
     try {
-      const input = await source(record, relative, file);
+      const input = await picture(record, relative, file);
       if (!input) throw badRequest('Datei nicht gefunden.');
       const rendered = await render(input, plan, ext);
       output = rendered.output;

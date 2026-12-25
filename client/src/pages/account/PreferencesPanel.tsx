@@ -10,6 +10,8 @@ import Typography from '@mui/material/Typography';
 import SignpostOutlined from '@mui/icons-material/SignpostOutlined';
 import TranslateRounded from '@mui/icons-material/TranslateRounded';
 import LinkRounded from '@mui/icons-material/LinkRounded';
+import LockOutlined from '@mui/icons-material/LockOutlined';
+import FormatQuoteRounded from '@mui/icons-material/FormatQuoteRounded';
 import TimerOutlined from '@mui/icons-material/TimerOutlined';
 import LanguageRounded from '@mui/icons-material/LanguageRounded';
 import PhotoSizeSelectLargeRounded from '@mui/icons-material/PhotoSizeSelectLargeRounded';
@@ -18,10 +20,21 @@ import type { AccountOverview, ExpiryChoice, Preferences, UrlStyle } from '../..
 import { ApiError, clearLinkPath, errorMessage, saveLinkPath, savePreferences } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { SettingRow, SettingsSection } from '../../components/SettingsKit';
-import { DomainSelect, ExpirySelect, UrlStyleSelect, expiryLabel, urlStyleExample, urlStyleLabel } from '../../components/ShareOptions';
+import {
+  DomainSelect,
+  ExpirySelect,
+  UrlStyleSelect,
+  expiryLabel,
+  isFunStyle,
+  urlStyleExample,
+  urlStyleLabel,
+} from '../../components/ShareOptions';
+import { StyleExamples } from '../../components/StyleExamples';
+import { PhrasesEditor } from '../../components/PhrasesEditor';
 import { useToast } from '../../components/Toaster';
 import { EmailSection } from './EmailSection';
 import { PushSection } from './PushSection';
+import { SubscriptionsSection } from './ConnectSections';
 import { AutoShareSection } from './AutoShareSection';
 import { readBoot } from '../../lib/boot';
 import { fonts } from '../../theme/tokens';
@@ -120,6 +133,37 @@ function LinkPathRow({ initial, base }: { initial: AccountOverview['linkPath']; 
   );
 }
 
+function PhrasesRow({ initial, busy, onSave }: { initial: string[]; busy: boolean; onSave: (phrases: string[]) => Promise<void> }) {
+  const [phrases, setPhrases] = useState(initial);
+  useEffect(() => setPhrases(initial), [initial]);
+  const dirty = phrases.join('\n') !== initial.join('\n');
+  return (
+    <SettingRow
+      icon={<FormatQuoteRounded />}
+      label={t('Eigene Sprüche')}
+      description={t(
+        'Für den Adressstil „Eigene Sprüche“. Aus jeder Zeile wird eine Adresse, für die Platzhalter setzt der Server Zufälliges ein.'
+      )}
+      htmlFor="pref-phrases"
+      stacked
+    >
+      <Box sx={{ display: 'grid', gap: 1.25, maxWidth: 560 }}>
+        <PhrasesEditor id="pref-phrases" value={phrases} onChange={setPhrases} disabled={busy} />
+        {dirty && (
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button variant="tonal" onClick={() => void onSave(phrases)} disabled={busy || phrases.length > 200}>
+              {t('Sprüche speichern')}
+            </Button>
+            <Button onClick={() => setPhrases(initial)} disabled={busy}>
+              {t('Verwerfen')}
+            </Button>
+          </Box>
+        )}
+      </Box>
+    </SettingRow>
+  );
+}
+
 export function PreferencesPanel({ account, onSaved }: { account: AccountOverview; onSaved: (preferences: Preferences) => void }) {
   const toast = useToast();
   const { choices } = account;
@@ -157,10 +201,12 @@ export function PreferencesPanel({ account, onSaved }: { account: AccountOvervie
           isAdmin={account.user.isAdmin}
           notify={prefs.notify}
           busy={busy}
+          subscriptions={Boolean(account.choices.subscriptions)}
           onNotify={(next) => save('notify', next)}
         />
       )}
-      {readBoot().site.push && <PushSection isAdmin={account.user.isAdmin} />}
+      {readBoot().site.push && <PushSection isAdmin={account.user.isAdmin} subscriptions={Boolean(account.choices.subscriptions)} />}
+      {account.choices.subscriptions && <SubscriptionsSection />}
       <AutoShareSection />
       <SettingsSection id="sprache" title={t('Sprache')} description={t('Gilt für dich auf allen Geräten, auf denen du angemeldet bist.')}>
         <SettingRow icon={<TranslateRounded />} label={t('Sprache der Oberfläche')} htmlFor="pref-language">
@@ -195,23 +241,47 @@ export function PreferencesPanel({ account, onSaved }: { account: AccountOvervie
           icon={<LinkRounded />}
           label={t('Adressstil')}
           description={
-            <>
-              {t('So sehen deine Links aus, zum Beispiel')}{' '}
-              <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: '0.8125rem' }}>
-                {urlStyleExample(style)}
-              </Box>
-            </>
+            isFunStyle(style) ? (
+              t('So sehen deine Links aus. Bei jedem Upload kommt etwas anderes heraus.')
+            ) : (
+              <>
+                {t('So sehen deine Links aus, zum Beispiel')}{' '}
+                <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: '0.8125rem' }}>
+                  {urlStyleExample(style)}
+                </Box>
+              </>
+            )
           }
+          stacked
         >
-          <Box sx={{ width: { xs: '100%', sm: 320 } }}>
+          <Box sx={{ display: 'grid', gap: 1, maxWidth: 560 }}>
             <UrlStyleSelect
               label=""
+              id="pref-url-style"
               value={prefs.urlStyle || ''}
               styles={choices.urlStyles}
               includeDefault={t('Server-Standard ({style})', { style: urlStyleLabel(choices.defaults.urlStyle) })}
               onChange={(value) => save('urlStyle', (value || null) as UrlStyle | null)}
+              hint
             />
+            {isFunStyle(style) && <StyleExamples style={style} count={6} refresh={prefs.phrases.length} />}
           </Box>
+        </SettingRow>
+        <PhrasesRow initial={prefs.phrases} busy={busy} onSave={(phrases) => save('phrases', phrases)} />
+        <SettingRow
+          icon={<LockOutlined />}
+          label={t('Neue Uploads sind privat')}
+          description={t(
+            'Dann siehst nur du sie. Teilen kannst du trotzdem, mit Freigabelinks oder indem du eine Datei öffentlich machst.'
+          )}
+          htmlFor="pref-private"
+        >
+          <Switch
+            id="pref-private"
+            checked={prefs.private === true}
+            disabled={busy}
+            onChange={(event) => save('private', event.target.checked)}
+          />
         </SettingRow>
         <SettingRow
           icon={<TimerOutlined />}

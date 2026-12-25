@@ -116,4 +116,98 @@ async function start(user, record, input) {
   return jobs.start(user, plan.format === 'gif' ? 'gif' : 'clip', (progress) => run(user, record, plan, progress)).job;
 }
 
-module.exports = { start };
+const MB = 1024 * 1024;
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8];
+const HEIGHTS = [0, 2160, 1440, 1080, 720, 480, 360];
+
+function convertOptions(input = {}) {
+  if (input.format === 'mp3') return { sound: true };
+  const targetBytes =
+    input.targetBytes === undefined || input.targetBytes === null || input.targetBytes === '' ? 0 : Number(input.targetBytes);
+  if (!Number.isInteger(targetBytes) || targetBytes < 0 || (targetBytes && targetBytes < MB) || targetBytes > 4096 * MB) {
+    throw badRequest('Die Zielgröße liegt zwischen 1 MB und 4 GB.', { field: 'targetBytes' });
+  }
+  const maxHeight = Number(input.maxHeight) || 0;
+  if (!HEIGHTS.includes(maxHeight)) throw badRequest('Diese Auflösung gibt es nicht.', { field: 'maxHeight' });
+  const speed = input.speed === undefined || input.speed === null ? 1 : Number(input.speed);
+  if (!SPEEDS.includes(speed)) throw badRequest('Dieses Tempo gibt es nicht.', { field: 'speed' });
+  return { sound: false, targetBytes, maxHeight, speed, mute: input.mute === true, target: input.target === 'version' ? 'version' : 'new' };
+}
+
+async function runConvert(user, record, plan, progress) {
+  const source = await localSource(record);
+  const filename = uploads.newFilename(plan.sound ? '.mp3' : '.mp4');
+  const out = filePaths(user.username, filename).file;
+  try {
+    const info = await media.videoInfo(source.file);
+    if (plan.sound) {
+      if (!info.audioCodec) throw badRequest('Dieses Video hat keinen Ton.');
+      await media.extractSound(source.file, out, { duration: info.duration, onProgress: progress });
+    } else {
+      if (!info.codec || !info.duration) throw badRequest('Dieses Video lässt sich nicht umrechnen.');
+      const check = media.convertPlan({
+        duration: info.duration / plan.speed,
+        height: info.height,
+        targetBytes: plan.targetBytes,
+        maxHeight: plan.maxHeight,
+        audio: Boolean(info.audioCodec) && !plan.mute,
+      });
+      if (plan.targetBytes && check.videoRate < 60000) {
+        throw badRequest('Das Video ist zu lang für diese Größe. Nimm eine größere oder kürze es zuerst.', { field: 'targetBytes' });
+      }
+      await media.convertVideo(source.file, out, { info, ...plan, onProgress: progress });
+    }
+  } catch (error) {
+    await fsp.rm(out, { force: true });
+    throw error;
+  } finally {
+    await source.release();
+  }
+  const { size } = await fsp.stat(out);
+  const limits = await quota.limitsFor(user);
+  if ((limits.limit && size > limits.limit) || limits.remaining === 0) {
+    await fsp.rm(out, { force: true });
+    throw tooLarge(limits.message);
+  }
+  const base = String(record.original_name || record.title || record.filename).replace(/\.[^.]+$/, '');
+  if (plan.target === 'version') {
+    const updated = await uploads.addVersion(user, record, filename, {
+      originalName: `${base}.mp4`,
+      note: 'trimmed',
+      process: false,
+      via: 'clip',
+    });
+    const [file] = await files.withTags([updated]);
+    return { kind: 'version', file, before: Number(record.size_bytes) || 0, after: size };
+  }
+  const english = settings.get('site.language') === 'en';
+  const label = plan.targetBytes
+    ? `${Math.round(plan.targetBytes / MB)} MB`
+    : plan.speed !== 1
+      ? `${plan.speed}x`
+      : english
+        ? 'smaller'
+        : 'kleiner';
+  const options = {
+    ...(await uploads.resolveOptions(user, Number(record.restricted) ? { private: true } : {})),
+    warning: record.warning === undefined ? null : record.warning,
+  };
+  const links = await uploads.accept(user, filename, {
+    via: 'clip',
+    originalName: plan.sound ? `${base}.mp3` : `${base} (${label}).mp4`,
+    options,
+  });
+  const [file] = await files.withTags([await files.findById(links.id)]);
+  return { kind: 'file', links, file, before: Number(record.size_bytes) || 0, after: size };
+}
+
+async function convert(user, record, input) {
+  if (files.typeOf(record.filename, record.syntax).type !== 'video') throw badRequest('Nur Videos lassen sich umrechnen.');
+  if (!media.ffmpegAvailable) throw badRequest('Dafür braucht der Server FFmpeg.');
+  const plan = convertOptions(input);
+  const limits = await quota.limitsFor(user);
+  if (limits.remaining === 0) throw tooLarge(limits.message);
+  return jobs.start(user, plan.sound ? 'sound' : 'convert', (progress) => media.queued(() => runConvert(user, record, plan, progress))).job;
+}
+
+module.exports = { start, convert };

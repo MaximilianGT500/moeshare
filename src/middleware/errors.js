@@ -12,7 +12,7 @@ const log = logger.scope('http');
 
 const API_PREFIXES = ['/api/', '/upload', '/file/', '/files', '/oembed/'];
 
-const JSON_PATHS = [/^\/view\/[^/]+\/zip$/];
+const JSON_PATHS = [/^\/view\/[^/]+\/(?:zip|office|text|comments)$/, /^\/view\/[^/]+\/office\/media$/, /^\/a\/[^/]+\/comments$/];
 
 const wantsJson = (req) =>
   req.method !== 'GET' ||

@@ -43,10 +43,26 @@ const LABELS: Record<TabKey, string> = {
 const tabsFor = (account: AccountOverview) =>
   ALL_TABS.filter((key) => key !== 'domains' || account.domains.enabled || account.domains.items.length > 0);
 
-const tabFromHash = (tabs: TabKey[]): TabKey => {
-  const hash = window.location.hash.replace('#', '') as TabKey;
-  return tabs.includes(hash) ? hash : 'sicherheit';
+const ANCHORS: Record<string, TabKey> = {
+  erweiterung: 'sharex',
+  netzlaufwerk: 'sharex',
+  programme: 'sharex',
+  telegram: 'sharex',
+  tokens: 'sharex',
+  abos: 'einstellungen',
 };
+
+const tabFromHash = (tabs: TabKey[]): TabKey => {
+  const hash = window.location.hash.replace('#', '');
+  const wanted = ANCHORS[hash] || (hash as TabKey);
+  return tabs.includes(wanted) ? wanted : 'sicherheit';
+};
+
+function scrollToAnchor() {
+  const hash = window.location.hash.replace('#', '');
+  if (!ANCHORS[hash]) return;
+  window.setTimeout(() => document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 420);
+}
 
 const EMAIL_NOTICES: Record<string, { text: () => string; variant: 'success' | 'error' }> = {
   bestaetigt: { text: () => t('Deine E-Mail-Adresse ist bestätigt.'), variant: 'success' },
@@ -83,7 +99,11 @@ function Account({ boot }: { boot: AccountBoot }) {
   }, [toast]);
 
   useEffect(() => {
-    const onHash = () => setTab(tabFromHash(tabsFor(boot.account)));
+    const onHash = () => {
+      setTab(tabFromHash(tabsFor(boot.account)));
+      scrollToAnchor();
+    };
+    scrollToAnchor();
     window.addEventListener('hashchange', onHash);
     const params = new URLSearchParams(window.location.search);
     if (params.has('passkey')) {
@@ -261,6 +281,8 @@ function Account({ boot }: { boot: AccountBoot }) {
                       features={{ texts: account.choices.texts, links: account.choices.links }}
                       telegram={account.telegram}
                       maxExpiry={account.choices.maxExpiry}
+                      username={user.username}
+                      choices={account.choices}
                     />
                   )}
                   {tab === 'sortieren' && <SortRulesPanel account={account} />}

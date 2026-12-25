@@ -133,6 +133,8 @@ module.exports = {
   databaseFile: DATABASE_FILE,
   defaultDatabase: DEFAULT_DATABASE,
   ffmpegPath: String(env.FFMPEG_PATH || '').trim() || null,
+  breachUrl: String(env.BREACH_URL || 'https://api.pwnedpasswords.com').replace(/\/+$/, ''),
+  tesseractPath: String(env.TESSERACT_PATH || '').trim() || null,
   dnsServers: String(env.DNS_SERVERS || '')
     .split(',')
     .map((server) => server.trim())

@@ -14,11 +14,13 @@ import type {
   AutoShareKind,
   AutoShareRule,
   BackupInfo,
+  BellItem,
   CaddyAdapt,
   CaddyState,
   CertificateInfo,
   CommentItem,
   CommentList,
+  CommentMark,
   DatabaseChoice,
   DatabaseInfo,
   DomainCheck,
@@ -33,6 +35,7 @@ import type {
   FileType,
   FileVersion,
   GlobalStats,
+  GuestFile,
   HomeStats,
   ImportPreview,
   ImportReport,
@@ -46,6 +49,7 @@ import type {
   LoginLink,
   MemoryGroup,
   NotifyKey,
+  OcrState,
   PasskeyInfo,
   PhoneLink,
   Preferences,
@@ -57,6 +61,7 @@ import type {
   PulseAdminState,
   ReactionKey,
   RecentComment,
+  RecognizedText,
   ReportKind,
   ReportList,
   ReportReason,
@@ -64,6 +69,7 @@ import type {
   SessionInfo,
   SettingsPayload,
   SettingValue,
+  ShareLink,
   ShortLink,
   SortRule,
   SortRuleInput,
@@ -187,7 +193,7 @@ export interface UploadResponse {
   filename: string;
   slug: string;
   expiresAt: number | null;
-  protected: { password: boolean; maxViews: number | null };
+  protected: { password: boolean; maxViews: number | null; private?: boolean };
   warning?: string | null;
   duplicateOf?: { id: number; slug: string; view: string; stored: boolean };
   sealed?: { key: string; name: string };
@@ -211,6 +217,7 @@ export interface UploadOptions {
   code?: string;
   encrypt?: boolean;
   publishAt?: number | null;
+  private?: boolean;
 }
 
 function optionFields(options: UploadOptions): Array<[string, string]> {
@@ -230,6 +237,7 @@ function optionFields(options: UploadOptions): Array<[string, string]> {
   if (typeof options.optimize === 'boolean') fields.push(['optimize', String(options.optimize)]);
   if (options.watermark === false) fields.push(['watermark', 'false']);
   if (options.publishAt) fields.push(['publishAt', String(options.publishAt)]);
+  if (typeof options.private === 'boolean') fields.push(['private', String(options.private)]);
   return fields;
 }
 
@@ -567,6 +575,8 @@ export interface FilePatch {
   starred?: boolean;
   publishAt?: number | string | null;
   comments?: boolean | null;
+  private?: boolean;
+  projection?: 'equirect' | null;
 }
 
 export const fetchMemories = () => api<{ memories: MemoryGroup[] }>('/api/files/memories');
@@ -758,16 +768,23 @@ export const listLinks = (params: { page: number; limit: number; search: string;
   if (params.broken) query.set('broken', '1');
   return api<LinkListResponse>(`/api/links?${query}`);
 };
+export interface LinkCardInput {
+  title: string | null;
+  description: string | null;
+  fileId: number | null;
+}
+
 export const createLink = (
   url: string,
   options: UploadOptions = {},
-  extra: { interstitial?: boolean; targets?: LinkTargets | null } = {}
+  extra: { interstitial?: boolean; targets?: LinkTargets | null; card?: LinkCardInput | null } = {}
 ) =>
   post<{ success: boolean; url: string; code: string; id: number }>('/api/links', {
     url,
     ...Object.fromEntries(optionFields(options)),
     ...(extra.interstitial ? { interstitial: true } : {}),
     ...(extra.targets ? { targets: extra.targets } : {}),
+    ...(extra.card ? { card: extra.card } : {}),
   });
 export const updateLink = (
   id: number,
@@ -780,6 +797,7 @@ export const updateLink = (
     code?: string;
     interstitial?: boolean;
     targets?: LinkTargets | null;
+    card?: LinkCardInput | null;
   }
 ) => patch<{ link: ShortLink }>(`/api/links/${id}`, data);
 export const checkLink = (id: number) => post<{ link: ShortLink }>(`/api/links/${id}/check`, {});
@@ -809,6 +827,7 @@ export const updateAlbum = (
     rule?: AlbumRule | null;
     layout?: AlbumLayout;
     comments?: boolean | null;
+    guestUpload?: boolean;
   }
 ) => patch<{ album: Album }>(`/api/albums/${id}`, data);
 export const deleteAlbum = (id: number) => del<{ ok: boolean }>(`/api/albums/${id}`);
@@ -820,8 +839,10 @@ export const leaveAlbum = (id: number) => post<{ ok: boolean }>(`/api/albums/${i
 export const albumZipUrl = (id: number) => `/api/albums/${id}/zip`;
 export const reorderAlbum = (id: number, fileIds: number[]) => put<{ album: Album }>(`/api/albums/${id}/order`, { fileIds });
 
-export const unlock = (kind: 'file' | 'link' | 'album', slug: string, password: string) =>
-  post<{ ok: boolean }>(`/${kind === 'file' ? 'view' : kind === 'link' ? 's' : 'a'}/${encodeURIComponent(slug)}/unlock`, { password });
+const UNLOCK_PATHS = { file: 'view', link: 's', album: 'a', share: 'f' };
+
+export const unlock = (kind: keyof typeof UNLOCK_PATHS, slug: string, password: string) =>
+  post<{ ok: boolean }>(`/${UNLOCK_PATHS[kind]}/${encodeURIComponent(slug)}/unlock`, { password });
 export const openOnce = (slug: string) => post<{ ok: boolean; until?: number }>(`/view/${encodeURIComponent(slug)}/open`, {});
 
 export const savePreferences = (data: Partial<Preferences>) => patch<{ preferences: Preferences }>('/api/account/preferences', data);
@@ -1325,9 +1346,12 @@ export function uploadFromPhone(
 
 export const fetchComments = (base: string, before?: number | null) =>
   api<CommentList>(`${base}/comments${before ? `?before=${before}` : ''}`);
-export const postComment = (base: string, data: { body: string; name?: string; website?: string }) =>
-  post<{ comment: CommentItem; token: string | null; total: number }>(`${base}/comments`, data);
-export const deleteComment = (id: number, token?: string | null) => del<{ ok: boolean }>(`/api/comments/${id}`, token ? { token } : {});
+export const postComment = (
+  base: string,
+  data: { body: string; name?: string; website?: string; parentId?: number | null; mark?: CommentMark | null }
+) => post<{ comment: CommentItem; token: string | null; total: number }>(`${base}/comments`, data);
+export const deleteComment = (id: number, token?: string | null) =>
+  del<{ ok: boolean; kept?: boolean }>(`/api/comments/${id}`, token ? { token } : {});
 export const hideComment = (id: number, hidden: boolean) => patch<{ ok: boolean; comment: CommentItem }>(`/api/comments/${id}`, { hidden });
 export const fetchRecentComments = (limit = 20) =>
   api<{ enabled: boolean; mode: 'off' | 'accounts' | 'everyone'; comments: RecentComment[] }>(`/api/comments/recent?limit=${limit}`);
@@ -1356,3 +1380,127 @@ export const runRetention = () =>
   }>('/api/admin/retention/run', {});
 export const fetchTransforms = () => api<TransformUsage>('/api/admin/transforms');
 export const clearTransforms = () => post<TransformUsage & { ok: boolean }>('/api/admin/transforms/clear', {});
+
+export interface ShareInput {
+  name?: string | null;
+  password?: string | null;
+  expires?: string | null;
+  maxViews?: number | null;
+  download?: boolean;
+}
+
+export const fetchShares = (fileId: number) => api<{ enabled: boolean; shares: ShareLink[] }>(`/api/files/${fileId}/shares`);
+export const createShare = (fileId: number, data: ShareInput) => post<{ share: ShareLink }>(`/api/files/${fileId}/shares`, data);
+export const updateShare = (id: number, data: ShareInput) => patch<{ share: ShareLink }>(`/api/shares/${id}`, data);
+export const deleteShare = (id: number) => del<{ ok: boolean; shares: ShareLink[] }>(`/api/shares/${id}`);
+export const fetchAllShares = () => api<{ enabled: boolean; shares: ShareLink[] }>('/api/shares');
+
+export const fetchFileText = (id: number) => api<RecognizedText>(`/api/files/${id}/text`);
+export const recognizeText = (id: number, options: { languages?: string[]; language?: string | null } = {}) =>
+  post<RecognizedText & { job?: Job<{ segments: number; subtitle: unknown }> }>(`/api/files/${id}/text`, options);
+export const fetchPublicText = (slug: string) => api<RecognizedText>(`/view/${encodeURIComponent(slug)}/text`);
+export const forgetText = (id: number) => del<{ ok: boolean }>(`/api/files/${id}/text`);
+export const describeFile = (id: number) =>
+  post<{ suggestion: { title: string; alt: string; tags: string[] } }>(`/api/files/${id}/describe`, {});
+export const describeFiles = (ids: number[]) =>
+  post<{ job: Job<{ described: number; skipped: number; failed: number }> }>('/api/files/describe', { ids });
+
+export interface ConvertRequest {
+  format?: 'mp4' | 'mp3';
+  targetBytes?: number | null;
+  maxHeight?: number;
+  speed?: number;
+  mute?: boolean;
+  target?: 'new' | 'version';
+}
+
+export interface ConvertResult extends ClipResult {
+  before: number;
+  after: number;
+}
+
+export const startConvert = (id: number, data: ConvertRequest) => post<{ job: Job<ConvertResult> }>(`/api/files/${id}/convert`, data);
+
+export interface PdfRequest {
+  ids: number[];
+  title?: string;
+  page: 'fit' | 'a4' | 'letter';
+  margin: 'none' | 'small' | 'large';
+  quality: 'small' | 'normal' | 'best';
+  searchable: boolean;
+}
+
+export const startPdf = (data: PdfRequest) => post<{ job: Job<ClipResult> }>('/api/files/pdf', data);
+export const fetchStyleExamples = (style: UrlStyle, count = 6) =>
+  api<{ style: UrlStyle; examples: string[]; phrases: number }>(`/api/url-styles/examples?style=${style}&count=${count}`);
+
+export const fetchNotifications = (before?: number | null, limit = 20) =>
+  api<{ items: BellItem[]; more: boolean; unread: number }>(`/api/notifications?limit=${limit}${before ? `&before=${before}` : ''}`);
+export const fetchUnread = () => api<{ unread: number }>('/api/notifications/count');
+export const markNotifications = (ids: number[] | null) =>
+  post<{ unread: number }>('/api/notifications/read', ids ? { ids } : { all: true });
+export const removeNotifications = (id?: number) => del<{ unread: number }>(`/api/notifications${id ? `/${id}` : ''}`);
+
+export const subscribeAlbum = (code: string, email?: string) =>
+  post<{ subscribed: boolean; pending?: boolean }>(`/a/${encodeURIComponent(code)}/subscribe`, email ? { email } : {});
+export const unsubscribeAlbum = (code: string) => del<{ subscribed: boolean }>(`/a/${encodeURIComponent(code)}/subscribe`);
+export const answerSubscription = (code: string, token: string, action: 'confirm' | 'remove') =>
+  post<{ subscribed: boolean }>(`/a/${encodeURIComponent(code)}/abo/${encodeURIComponent(token)}`, { action });
+export const fetchSubscriptions = () =>
+  api<{ enabled: boolean; albums: Array<{ id: number; albumId: number; code: string; title: string; url: string; createdAt: number }> }>(
+    '/api/subscriptions'
+  );
+export const fetchLiveAlbum = <T>(code: string, version: string) =>
+  api<{ changed: boolean; v: string; items?: T[] }>(`/a/${encodeURIComponent(code)}/live?v=${encodeURIComponent(version)}`);
+
+export const fetchOcrState = () => api<OcrState>('/api/admin/ocr');
+export const restartOcr = () => post<OcrState & { ok: boolean; count: number }>('/api/admin/ocr/restart', {});
+export const fetchAiModels = (data: { baseUrl?: string; apiKey?: string; newService?: boolean }) =>
+  post<{ models: string[] }>('/api/admin/ai/models', data);
+
+export async function downloadExtension(browser: 'chrome' | 'firefox') {
+  let res: Response;
+  try {
+    res = await fetch('/api/account/extension', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/zip, application/json' },
+      body: JSON.stringify({ browser }),
+    });
+  } catch {
+    throw new ApiError(t('Keine Verbindung zum Server.'), 0);
+  }
+  if (!res.ok) throw await readError(res);
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') || '')?.[1] || `erweiterung-${browser}.zip`;
+  return { blob: await res.blob(), name };
+}
+
+export function uploadAsGuest(file: File, onProgress: (fraction: number) => void) {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise<GuestFile>((resolve, reject) => {
+    const data = new FormData();
+    data.append('file', file, file.name);
+    xhr.open('POST', '/gast/upload');
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total);
+    };
+    xhr.onerror = () => reject(new ApiError(t('Keine Verbindung zum Server.'), 0));
+    xhr.onabort = () => reject(new ApiError(t('Abgebrochen.'), 0, { code: 'aborted' }));
+    xhr.onload = () => {
+      let body: Record<string, unknown> = {};
+      try {
+        body = JSON.parse(xhr.responseText || '{}');
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(body.file as GuestFile);
+      const message =
+        (typeof body.error === 'string' && body.error) ||
+        (xhr.status === 413 ? t('Die Datei ist zu groß.') : t('Die Anfrage ist fehlgeschlagen (HTTP {status}).', { status: xhr.status }));
+      return reject(new ApiError(message, xhr.status, { code: typeof body.code === 'string' ? body.code : '' }));
+    };
+    xhr.send(data);
+  });
+  return { promise, abort: () => xhr.abort() };
+}
+
+export const removeGuestFile = (token: string) => post<{ ok: boolean }>(`/gast/entfernen/${encodeURIComponent(token)}`, {});

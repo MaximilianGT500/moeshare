@@ -17,5 +17,14 @@ export function HomePage() {
     return () => window.clearInterval(timer);
   }, []);
 
-  return <HomeView site={boot.site} home={boot.home} stats={stats} user={boot.user} registration={boot.registration} />;
+  return (
+    <HomeView
+      site={boot.site}
+      home={boot.home}
+      stats={stats}
+      user={boot.user}
+      registration={boot.registration}
+      guests={boot.guests || null}
+    />
+  );
 }

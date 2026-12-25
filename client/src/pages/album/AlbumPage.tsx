@@ -1,10 +1,17 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { m } from 'motion/react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
 import Tooltip from '@mui/material/Tooltip';
+import AddPhotoAlternateOutlined from '@mui/icons-material/AddPhotoAlternateOutlined';
+import ArrowDropDownRounded from '@mui/icons-material/ArrowDropDownRounded';
 import RssFeedRounded from '@mui/icons-material/RssFeedRounded';
+import SensorsRounded from '@mui/icons-material/SensorsRounded';
 import SlideshowRounded from '@mui/icons-material/SlideshowRounded';
 import Typography from '@mui/material/Typography';
 import CollectionsOutlined from '@mui/icons-material/CollectionsOutlined';
@@ -24,6 +31,8 @@ import { reactAlbum } from '../../lib/api';
 import { LockedScreen } from '../../components/LockedScreen';
 import { OwnerPage } from '../../components/OwnerPage';
 import { PublicGallery, enterFullscreen, viewable } from '../../components/PublicGallery';
+import { LiveShow } from '../../components/LiveShow';
+import { SubscribeButton, SubscriptionPage } from './Subscribe';
 import { UserAvatar } from '../../components/UserAvatar';
 import { c, ease, radius } from '../../theme/tokens';
 
@@ -31,10 +40,12 @@ type AlbumData = NonNullable<AlbumBoot['album']>;
 
 export function AlbumPage() {
   const boot = readBoot<AlbumBoot>();
+  const [items, setItems] = useState<AlbumItem[]>(boot.items || []);
+  const update = useCallback((next: AlbumItem[]) => setItems(next), []);
+  if (boot.subscription) return <SubscriptionPage site={boot.site} subscription={boot.subscription} />;
   if (boot.locked || !boot.album) {
     return <LockedScreen site={boot.site} locked={boot.locked ?? { kind: 'album', state: 'locked', slug: '', password: true }} />;
   }
-  const items = boot.items || [];
   const design = withDefaults(boot.design);
   const cover = items.find((item) => item.type === 'image' && item.preview)?.preview ?? null;
   const accent = accentOf(design, meaningfulColor(items.find((item) => item.color)?.color), boot.site.seedColor);
@@ -43,6 +54,9 @@ export function AlbumPage() {
       <AlbumView
         album={boot.album}
         items={items}
+        onItems={update}
+        subscribe={boot.subscribe || null}
+        subscribed={Boolean(boot.subscribed)}
         owner={!!boot.owner}
         dashboard={boot.dashboard || null}
         feed={boot.feed || null}
@@ -80,6 +94,9 @@ function contributorText(names: string[]) {
 function AlbumView({
   album,
   items,
+  onItems,
+  subscribe,
+  subscribed,
   owner,
   dashboard,
   feed,
@@ -88,6 +105,9 @@ function AlbumView({
 }: {
   album: AlbumData;
   items: AlbumItem[];
+  onItems: (items: AlbumItem[]) => void;
+  subscribe: { account: boolean; email: boolean } | null;
+  subscribed: boolean;
   owner: boolean;
   dashboard: string | null;
   feed: string | null;
@@ -96,6 +116,8 @@ function AlbumView({
 }) {
   const { shows, r } = useDesign();
   const [play, setPlay] = useState(0);
+  const [live, setLive] = useState(() => new URLSearchParams(window.location.search).get('live') === '1');
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const slides = items.filter(viewable).length;
   const totalBytes = items.reduce((sum, item) => sum + (item.sizeBytes || 0), 0);
   const link = album.url || `${window.location.origin}${window.location.pathname}`;
@@ -166,18 +188,61 @@ function AlbumView({
               {t('Link kopieren')}
             </CopyTextButton>
           )}
-          {slides > 1 && (
+          {album.contribute && (
             <Button
-              variant="tonal"
-              startIcon={<SlideshowRounded />}
-              onClick={() => {
-                enterFullscreen();
-                setPlay((count) => count + 1);
-              }}
+              variant="contained"
+              color="secondary"
+              startIcon={<AddPhotoAlternateOutlined />}
+              href={album.contribute}
               sx={{ borderRadius: `${r(radius.full)}px` }}
             >
-              {t('Diashow')}
+              {t('Dateien hinzufügen')}
             </Button>
+          )}
+          {(slides > 1 || album.contribute || owner) && (
+            <>
+              <Button
+                variant="tonal"
+                startIcon={<SlideshowRounded />}
+                endIcon={<ArrowDropDownRounded />}
+                aria-haspopup="menu"
+                aria-expanded={Boolean(anchor)}
+                onClick={(event) => setAnchor(event.currentTarget)}
+                sx={{ borderRadius: `${r(radius.full)}px` }}
+              >
+                {t('Diashow')}
+              </Button>
+              <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
+                <MenuItem
+                  disabled={slides < 2}
+                  onClick={() => {
+                    setAnchor(null);
+                    enterFullscreen();
+                    setPlay((count) => count + 1);
+                  }}
+                >
+                  <ListItemIcon>
+                    <SlideshowRounded />
+                  </ListItemIcon>
+                  <ListItemText primary={t('Abspielen')} secondary={t('Alle Bilder der Reihe nach')} />
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    setAnchor(null);
+                    enterFullscreen();
+                    setLive(true);
+                  }}
+                >
+                  <ListItemIcon>
+                    <SensorsRounded />
+                  </ListItemIcon>
+                  <ListItemText primary={t('Live')} secondary={t('Neue Bilder erscheinen sofort, ideal für Feiern')} />
+                </MenuItem>
+              </Menu>
+            </>
+          )}
+          {subscribe && (
+            <SubscribeButton code={album.code} title={album.title} ways={subscribe} initial={subscribed} rounded={`${r(radius.full)}px`} />
           )}
           {album.zip && shows('download') && (
             <Button
@@ -215,6 +280,16 @@ function AlbumView({
       </m.section>
 
       <PublicGallery items={items} play={play} layout={album.layout || 'rows'} />
+      {live && (
+        <LiveShow
+          code={album.code}
+          title={album.title}
+          initial={items}
+          contribute={album.contribute || null}
+          onItems={onItems}
+          onClose={() => setLive(false)}
+        />
+      )}
 
       {!items.length && (
         <Box sx={{ textAlign: 'center', py: 10, color: 'text.secondary' }}>

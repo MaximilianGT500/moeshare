@@ -42,7 +42,7 @@ import {
 import { formatBytes, relativeMs } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { SettingsSection } from '../../components/SettingsKit';
-import { ExpirySelect, expiryLabel } from '../../components/ShareOptions';
+import { ExpirySelect, expiryAfter } from '../../components/ShareOptions';
 import { useConfirm } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/Toaster';
 import { c, fileTypeColor, fonts, radius } from '../../theme/tokens';
@@ -68,11 +68,17 @@ const TYPE_COLORS: Record<SortType, string> = {
 const SOURCE_LABELS: Record<SortSource, () => string> = {
   browser: () => t('Im Browser'),
   token: () => t('ShareX und API'),
+  terminal: () => t('Terminal'),
+  drive: () => t('Netzlaufwerk'),
   telegram: () => t('Telegram'),
   discord: () => t('Discord'),
   phone: () => t('Vom Handy'),
   request: () => t('Datei-Anfragen'),
+  guest: () => t('Ohne Konto'),
 };
+
+const WITH_TOKEN: SortSource[] = ['token', 'terminal', 'drive'];
+const usesTokens = (sources: SortSource[]) => sources.length === 0 || sources.some((source) => WITH_TOKEN.includes(source));
 
 interface Draft {
   name: string;
@@ -153,7 +159,7 @@ function inputOf(draft: Draft): SortRuleInput {
         .filter(Boolean),
       names: draft.names,
       sources: draft.sources,
-      tokens: draft.sources.length === 0 || draft.sources.includes('token') ? draft.tokens : [],
+      tokens: usesTokens(draft.sources) ? draft.tokens : [],
       minSize: bytesOf(draft.minSize),
       maxSize: bytesOf(draft.maxSize),
     },
@@ -195,7 +201,7 @@ function thenParts(rule: SortRule): string[] {
   if (then.album) parts.push(rule.album ? t('Album „{title}“', { title: rule.album.title }) : t('Album gelöscht'));
   if (then.tags.length) parts.push(then.tags.map((tag) => `#${tag}`).join(' '));
   if (then.expires)
-    parts.push(then.expires === 'never' ? t('läuft nie ab') : t('löschen nach {time}', { time: expiryLabel(then.expires) }));
+    parts.push(then.expires === 'never' ? t('läuft nie ab') : t('löschen nach {time}', { time: expiryAfter(then.expires) }));
   if (then.warning !== null) parts.push(then.warning ? t('Warnung „{text}“', { text: then.warning }) : t('Inhaltswarnung'));
   if (then.star) parts.push(t('Favorit'));
   return parts;
@@ -312,7 +318,7 @@ function RuleDialog({
     setFieldError(null);
   };
   const errorFor = (...fields: string[]) => (fieldError && fields.includes(fieldError.field) ? fieldError.message : '');
-  const tokensShown = account.tokens.length > 0 && (draft.sources.length === 0 || draft.sources.includes('token'));
+  const tokensShown = account.tokens.length > 0 && usesTokens(draft.sources);
   const nothingToDo = draft.album === '' && !draft.tags.trim() && !draft.expires && !draft.warn && !draft.star;
 
   const save = async () => {
@@ -563,7 +569,7 @@ function outcomeParts(result: SortTestResult): string[] {
   if (result.album) parts.push(t('ins Album'));
   if (result.tags.length) parts.push(result.tags.map((tag) => `#${tag}`).join(' '));
   if (result.expires)
-    parts.push(result.expires === 'never' ? t('läuft nie ab') : t('löschen nach {time}', { time: expiryLabel(result.expires) }));
+    parts.push(result.expires === 'never' ? t('läuft nie ab') : t('löschen nach {time}', { time: expiryAfter(result.expires) }));
   if (result.warning !== null) parts.push(t('Inhaltswarnung'));
   if (result.star) parts.push(t('Favorit'));
   return parts;
@@ -785,7 +791,7 @@ export function SortRulesPanel({ account }: { account: AccountOverview }) {
   const confirm = useConfirm();
   const [rules, setRules] = useState<SortRule[] | null>(null);
   const [max, setMax] = useState(25);
-  const [sources, setSources] = useState<SortSource[]>(['browser', 'token', 'telegram', 'discord', 'phone', 'request']);
+  const [sources, setSources] = useState<SortSource[]>(Object.keys(SOURCE_LABELS) as SortSource[]);
   const [dialog, setDialog] = useState<{ rule: SortRule | null } | null>(null);
   const [busy, setBusy] = useState(false);
 

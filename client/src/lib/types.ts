@@ -1,12 +1,14 @@
 import type { PulseChoice, PulseTexts, UpdateInfo as PulseUpdateInfo } from '../moepulse';
 export type FileType = 'image' | 'video' | 'audio' | 'text' | 'file';
 
-export type UrlStyle = 'uuid' | 'random' | 'words' | 'emoji' | 'invisible' | 'original';
+export type FunStyle = 'memes' | 'uwu' | 'doge' | 'gaming' | 'dev' | 'slang' | 'excuses' | 'keysmash' | 'kaomoji' | 'own';
+export type UrlStyle = 'uuid' | 'random' | 'words' | 'emoji' | 'invisible' | 'original' | FunStyle;
 export type ExpiryChoice = 'never' | '10m' | '1h' | '6h' | '1d' | '3d' | '7d' | '30d' | '90d' | '365d';
 
 export interface FileUrls {
   view: string;
   direct: string;
+  display?: string;
   playback?: string | null;
   download: string;
   preview: string;
@@ -54,6 +56,12 @@ export interface FileItem {
   audio?: AudioMeta | null;
   palette?: string[] | null;
   poster?: PosterChoice | null;
+  durationMs?: number | null;
+  projection?: Projection | null;
+  office?: OfficeKind | null;
+  model?: ModelFormat | null;
+  recognized?: boolean;
+  private?: boolean;
   comments?: boolean | null;
   commentCount?: number;
   retentionAt?: number | null;
@@ -65,6 +73,8 @@ export interface FileItem {
   sealedKey?: string | null;
   urls: FileUrls;
 }
+
+export type Projection = 'equirect';
 
 export interface AudioMeta {
   title?: string;
@@ -83,7 +93,7 @@ export interface PosterChoice {
 }
 
 export type SortType = 'image' | 'video' | 'audio' | 'text' | 'file';
-export type SortSource = 'browser' | 'token' | 'telegram' | 'discord' | 'phone' | 'request';
+export type SortSource = 'browser' | 'token' | 'terminal' | 'drive' | 'telegram' | 'discord' | 'phone' | 'request' | 'guest';
 
 export interface SortConditions {
   types: SortType[];
@@ -174,7 +184,18 @@ export interface CommentItem {
   hidden: boolean;
   mine: boolean;
   deletable: boolean;
+  parentId?: number | null;
+  mark?: CommentMark | null;
+  removed?: boolean;
 }
+
+export interface CommentMark {
+  at?: number;
+  x?: number;
+  y?: number;
+}
+
+export type CommentMarks = 'video' | 'audio' | 'image' | null;
 
 export interface CommentRights {
   enabled: boolean;
@@ -187,6 +208,7 @@ export interface CommentRights {
 }
 
 export interface CommentList extends CommentRights {
+  marks?: CommentMarks;
   comments: CommentItem[];
   more: boolean;
   total: number;
@@ -592,6 +614,11 @@ export interface UploadOptionsInfo {
   phone?: boolean;
   comments?: CommentMode;
   transforms?: boolean;
+  shareLinks?: boolean;
+  ocr?: boolean;
+  describe?: boolean;
+  transcribe?: boolean;
+  private?: boolean;
 }
 
 export type CommentMode = 'off' | 'accounts' | 'everyone';
@@ -616,7 +643,15 @@ export interface ShortLink {
   short: string;
   interstitial: boolean;
   targets?: LinkTargets | null;
+  card?: LinkCard | null;
   check: LinkCheck | null;
+}
+
+export interface LinkCard {
+  title: string | null;
+  description: string | null;
+  fileId: number | null;
+  image?: { url: string; preview: string; width: number | null; height: number | null; name: string } | null;
 }
 
 export interface LinkCheck {
@@ -667,6 +702,9 @@ export interface Album {
   owner?: string | null;
   role?: 'owner' | 'member';
   members?: number;
+  requestId?: number | null;
+  guestUpload?: UploadRequest | null;
+  subscribers?: number | null;
   memberList?: AlbumMember[];
   contributors?: string[];
   avatars?: Record<string, string | null>;
@@ -692,7 +730,8 @@ export type NotifyKey =
   | 'digest'
   | 'quota'
   | 'expiring'
-  | 'retention';
+  | 'retention'
+  | 'albums';
 
 export interface Preferences {
   language: 'de' | 'en' | null;
@@ -701,6 +740,8 @@ export interface Preferences {
   expiry: ExpiryChoice | null;
   optimize: boolean | null;
   camera: boolean;
+  private: boolean;
+  phrases: string[];
   notify: Record<NotifyKey, boolean>;
 }
 
@@ -718,6 +759,11 @@ export interface PreferenceChoices {
   export: boolean;
   avatars: { enabled: boolean; animated: boolean; maxBytes: number };
   customAddresses: boolean;
+  webdav?: boolean;
+  terminal?: boolean;
+  extension?: boolean;
+  docs?: boolean;
+  subscriptions?: boolean;
 }
 
 export interface SessionUser {
@@ -727,7 +773,18 @@ export interface SessionUser {
   avatar: string | null;
   canCustomizeEmbed: boolean;
   canDesign: boolean;
-  features?: { albums: boolean; links: boolean; requests: boolean; stats: boolean; trash: boolean; texts: boolean };
+  features?: {
+    albums: boolean;
+    links: boolean;
+    requests: boolean;
+    stats: boolean;
+    trash: boolean;
+    texts: boolean;
+    shareLinks?: boolean;
+    webdav?: boolean;
+    extension?: boolean;
+    docs?: boolean;
+  };
 }
 
 export interface SessionInfo {
@@ -742,7 +799,7 @@ export interface SessionInfo {
   persistent: boolean;
 }
 
-export type TokenScope = 'upload' | 'links' | 'read' | 'delete';
+export type TokenScope = 'upload' | 'links' | 'read' | 'edit' | 'delete';
 
 export interface TokenPreset {
   album?: number;
@@ -1025,6 +1082,7 @@ export type DesignElement =
   | 'reactions'
   | 'comments'
   | 'palette'
+  | 'text'
   | 'footer';
 
 export interface ViewDesign {
@@ -1259,7 +1317,9 @@ type PageName =
   | 'profile'
   | 'report'
   | 'request'
-  | 'phone';
+  | 'phone'
+  | 'guest'
+  | 'developer';
 
 interface BootBase {
   page: PageName;
@@ -1699,7 +1759,7 @@ export interface AccountBoot extends BootBase {
 }
 
 export interface LockedInfo {
-  kind?: 'file' | 'link' | 'album';
+  kind?: 'file' | 'link' | 'album' | 'share';
   state: 'locked' | 'once';
   slug: string;
   password: boolean;
@@ -1741,6 +1801,78 @@ export interface ViewFile {
   waveform?: number[] | null;
   audio?: AudioMeta | null;
   palette?: string[] | null;
+  converted?: string | null;
+  durationMs?: number | null;
+  projection?: Projection | null;
+  private?: boolean;
+  shared?: boolean;
+  downloadable?: boolean;
+  office?: OfficeKind | null;
+  model?: ModelFormat | null;
+  recognized?: boolean;
+}
+
+export type OfficeKind = 'document' | 'sheets' | 'slides';
+export type ModelFormat = 'stl' | 'obj' | 'glb' | 'ply' | '3mf';
+
+export interface RecognizedText {
+  state?: string;
+  source: 'ocr' | 'speech' | null;
+  text: string;
+  words?: Array<[number, number, number, number, string, number]> | null;
+  segments?: Array<[number, number, string]> | null;
+}
+
+export interface ShareLink {
+  id: number;
+  fileId: number;
+  code: string;
+  url: string;
+  name: string | null;
+  password: boolean;
+  expiresAt: number | null;
+  maxViews: number | null;
+  views: number;
+  download: boolean;
+  createdAt: number;
+  lastUsedAt: number | null;
+  state: 'active' | 'expired' | 'used';
+  file?: FileItem | null;
+}
+
+export interface BellItem {
+  id: number;
+  category: string;
+  title: string;
+  body: string;
+  url: string | null;
+  createdAt: number;
+  read: boolean;
+}
+
+export interface GuestInfo {
+  maxFileBytes: number;
+  expiry: ExpiryChoice;
+  types: 'any' | 'media' | 'images';
+  perDay: number;
+}
+
+export interface GuestFile {
+  name: string;
+  view: string;
+  direct: string;
+  preview: string;
+  type: FileType;
+  size: number;
+  expiresAt: number | null;
+  remove: string;
+}
+
+export interface AlbumSubscription {
+  code: string;
+  title: string;
+  token: string;
+  confirmed: boolean;
 }
 
 export interface InterstitialInfo {
@@ -1880,12 +2012,16 @@ export interface AlbumBoot extends BootBase, OwnerStyle {
     url: string;
     zip: boolean;
     layout?: AlbumLayout;
+    contribute?: string | null;
   };
   items?: AlbumItem[];
   owner?: boolean;
   dashboard?: string | null;
   reactions?: Record<ReactionKey, number> | null;
   comments?: (CommentRights & { total: number }) | null;
+  subscribe?: { account: boolean; email: boolean } | null;
+  subscribed?: boolean;
+  subscription?: AlbumSubscription;
 }
 
 export interface PublicAlbum {
@@ -1948,6 +2084,7 @@ export interface NotFoundBoot extends BootBase {
   maintenance?: boolean;
   signedIn?: boolean;
   scheduled?: boolean;
+  private?: boolean;
 }
 
 export type HomeStatKey = 'files' | 'storage' | 'views' | 'users' | 'images' | 'videos' | 'audio' | 'today';
@@ -1982,6 +2119,69 @@ export interface HomeBoot extends BootBase {
   stats: HomeStats;
   user: { username: string } | null;
   registration: boolean;
+  guests?: GuestInfo | null;
+}
+
+export interface GuestBoot extends BootBase {
+  page: 'guest';
+  guest: GuestInfo | null;
+  user?: { username: string } | null;
+  removal?: { token: string; name: string; createdAt: number };
+}
+
+export interface ApiSchema {
+  $ref?: string;
+  type?: string | string[];
+  description?: string;
+  enum?: string[];
+  examples?: unknown[];
+  format?: string;
+  properties?: Record<string, ApiSchema>;
+  required?: string[];
+  items?: ApiSchema;
+  minimum?: number;
+  maximum?: number;
+}
+
+export interface ApiOperation {
+  tags: string[];
+  summary: string;
+  description?: string;
+  security?: Array<Record<string, string[]>>;
+  'x-scope'?: TokenScope;
+  parameters?: Array<{ name: string; in: 'path' | 'query' | 'header'; required?: boolean; description?: string; schema: ApiSchema }>;
+  requestBody?: { required?: boolean; content: Record<string, { schema: ApiSchema }> };
+  responses: Record<string, { description: string; content?: Record<string, { schema: ApiSchema }> }>;
+}
+
+export type ApiPath = Partial<Record<'get' | 'post' | 'put' | 'patch' | 'delete', ApiOperation>> & {
+  parameters?: ApiOperation['parameters'];
+};
+
+export interface ApiSpec {
+  openapi: string;
+  info: { title: string; version: string; description: string };
+  servers: Array<{ url: string }>;
+  tags: Array<{ name: string }>;
+  paths: Record<string, ApiPath>;
+  components: { schemas: Record<string, ApiSchema> };
+}
+
+export interface DeveloperBoot extends BootBase {
+  page: 'developer';
+  spec: ApiSpec;
+  scopes: TokenScope[];
+  user: { username: string; isAdmin: boolean } | null;
+}
+
+export interface OcrState {
+  available: boolean;
+  version: string | null;
+  languages: string[];
+  enabled: boolean;
+  pending: number;
+  found: number;
+  empty: number;
 }
 
 export interface SetupCheck {
@@ -2025,7 +2225,9 @@ export type AnyBoot =
   | ProfileBoot
   | ReportBoot
   | RequestBoot
-  | PhoneBoot;
+  | PhoneBoot
+  | GuestBoot
+  | DeveloperBoot;
 
 export interface StorageDisk {
   originals: number;

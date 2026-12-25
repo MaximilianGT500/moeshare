@@ -24,6 +24,7 @@ const COPY = {
   file: { title: t('Geschützte Datei'), text: t('Gib das Passwort ein, das du zusammen mit dem Link bekommen hast.') },
   link: { title: t('Geschützter Link'), text: t('Dieser Kurzlink ist mit einem Passwort geschützt.') },
   album: { title: t('Geschütztes Album'), text: t('Gib das Passwort ein, um das Album zu sehen.') },
+  share: { title: t('Für dich freigegeben'), text: t('Gib das Passwort ein, das du zusammen mit dem Link bekommen hast.') },
 };
 
 export function LockedScreen({ site, locked }: { site: SiteInfo; locked: LockedInfo }) {
@@ -140,7 +141,9 @@ export function LockedScreen({ site, locked }: { site: SiteInfo; locked: LockedI
             </Button>
             {locked.expiresAt && (
               <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mt: 2 }}>
-                {t('Wird am {date} gelöscht.', { date: formatDateTime(new Date(locked.expiresAt)) })}
+                {locked.kind === 'share' || locked.kind === 'link'
+                  ? t('Der Link gilt bis {date}.', { date: formatDateTime(new Date(locked.expiresAt)) })
+                  : t('Wird am {date} gelöscht.', { date: formatDateTime(new Date(locked.expiresAt)) })}
               </Typography>
             )}
           </Box>

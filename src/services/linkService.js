@@ -144,6 +144,76 @@ function destinationFor(row, req) {
   return { url: row.url, via: null };
 }
 
+function cardOf(raw) {
+  if (typeof raw !== 'string' || !raw.startsWith('{')) return null;
+  try {
+    const value = JSON.parse(raw);
+    const card = {
+      title: typeof value.title === 'string' ? value.title : '',
+      description: typeof value.description === 'string' ? value.description : '',
+      fileId: Number.isSafeInteger(value.fileId) ? value.fileId : null,
+    };
+    return card.title || card.description || card.fileId ? card : null;
+  } catch {
+    return null;
+  }
+}
+
+const pictured = (record) =>
+  Boolean(record) && !record.deleted_at && !record.blocked_at && !protection.isProtected(record) && !record.publish_at;
+
+async function cleanCard(input, username) {
+  if (input === null || input === undefined || input === '' || input === false) return null;
+  if (typeof input !== 'object' || Array.isArray(input)) throw badRequest('Ungültige Vorschau.', { field: 'card' });
+  const line = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+  const card = { title: line(input.title, 120), description: line(input.description, 300), fileId: null };
+  if (input.fileId !== undefined && input.fileId !== null && input.fileId !== '') {
+    const record = await files.findById(input.fileId);
+    if (!record || record.username !== username || files.typeOf(record.filename, record.syntax).type !== 'image') {
+      throw badRequest('Für die Vorschau braucht es eins deiner Bilder.', { field: 'card' });
+    }
+    if (!pictured(record)) {
+      throw badRequest('Dieses Bild ist geschützt oder noch nicht veröffentlicht. Nimm ein anderes.', { field: 'card' });
+    }
+    card.fileId = Number(record.id);
+  }
+  return card.title || card.description || card.fileId ? JSON.stringify(card) : null;
+}
+
+async function cardImages(cards) {
+  const ids = [...new Set(cards.filter(Boolean).map((card) => card.fileId))].filter(Boolean);
+  const records = await Promise.all(ids.map((id) => files.findById(id)));
+  return new Map(
+    records.filter(pictured).map((record) => {
+      const urls = files.urlsFor(record);
+      return [
+        Number(record.id),
+        {
+          url: urls.display,
+          preview: urls.preview,
+          width: Number(record.resolution_width) || null,
+          height: Number(record.resolution_height) || null,
+          name: record.title || record.original_name || record.filename,
+        },
+      ];
+    })
+  );
+}
+
+async function present(rows) {
+  const cards = rows.map((row) => cardOf(row.card));
+  const images = await cardImages(cards);
+  return rows.map((row, index) => ({
+    ...toLink(row),
+    card: cards[index] ? { ...cards[index], image: images.get(cards[index].fileId) || null } : null,
+  }));
+}
+
+async function publicCard(row) {
+  const card = cardOf(row.card);
+  return card ? { ...card, image: (await cardImages([card])).get(card.fileId) || null } : null;
+}
+
 const toLink = (row) => ({
   id: row.id,
   code: row.code,
@@ -174,9 +244,11 @@ async function create(user, target, raw = {}) {
   const url = validateUrl(target);
   const options = await uploads.resolveOptions(user, raw, { kind: 'link' });
   const language = settings.get('site.language');
+  const card = await cleanCard(raw.card, user.username);
   let id = null;
   for (let attempt = 0; attempt < 6 && !id; attempt++) {
-    const code = options.code || (await slugs.unique(options.style, { language }, codeTaken));
+    const code =
+      options.code || (await slugs.unique(options.style, { language, phrases: options.phrases, original: options.title || '' }, codeTaken));
     try {
       id = await db.insertRow('links', {
         code,
@@ -190,6 +262,7 @@ async function create(user, target, raw = {}) {
         clicks: 0,
         interstitial: flag(raw.interstitial) ? 1 : 0,
         targets: cleanTargets(raw.targets),
+        card,
       });
     } catch (error) {
       if (db.isUniqueViolation(error) && options.code) throw conflict('Diese Adresse ist schon vergeben.', { field: 'code' });
@@ -224,7 +297,7 @@ async function list(userId, { page = 1, limit = 25, search = '', broken = false 
     (current - 1) * size,
   ]);
   const brokenCount = await db.count('SELECT COUNT(*) FROM links WHERE user_id = ? AND broken_since IS NOT NULL', [userId]);
-  return { links: rows.map(toLink), total, page: current, pages, limit: size, hasNext: current < pages, broken: brokenCount };
+  return { links: await present(rows), total, page: current, pages, limit: size, hasNext: current < pages, broken: brokenCount };
 }
 
 async function owned(userId, id) {
@@ -244,6 +317,7 @@ async function update(userId, id, patch) {
   }
   if (patch.interstitial !== undefined) fields.interstitial = flag(patch.interstitial) ? 1 : 0;
   if (patch.targets !== undefined) fields.targets = cleanTargets(patch.targets);
+  if (patch.card !== undefined) fields.card = await cleanCard(patch.card, await ownerName(row));
   if (patch.title !== undefined) fields.title = patch.title ? String(patch.title).replace(/\s+/g, ' ').trim().slice(0, 255) || null : null;
   if (patch.expires !== undefined) {
     const expiry = resolveExpiry(patch.expires, { max: settings.get('uploads.maxExpiry') });
@@ -269,7 +343,7 @@ async function update(userId, id, patch) {
       row.id,
     ]);
   }
-  return toLink(await db.get('SELECT * FROM links WHERE id = ?', [row.id]));
+  return (await present([await db.get('SELECT * FROM links WHERE id = ?', [row.id])]))[0];
 }
 
 async function purge(row) {
@@ -388,7 +462,7 @@ async function checkNow(userId, id) {
   if (!checkEnabled()) throw notFound('Die Prüfung von Kurzlinks ist auf diesem Server abgeschaltet.');
   const row = await owned(userId, id);
   await store(row, await statusOf(row.url));
-  return toLink(await db.get('SELECT * FROM links WHERE id = ?', [row.id]));
+  return (await present([await db.get('SELECT * FROM links WHERE id = ?', [row.id])]))[0];
 }
 
 module.exports = {
@@ -412,6 +486,7 @@ module.exports = {
   urlsFor,
   destinationFor,
   targetsOf,
+  publicCard,
   platformOf,
   languagesOf,
 };

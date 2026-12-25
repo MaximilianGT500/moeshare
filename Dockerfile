@@ -30,6 +30,7 @@ ENV NODE_ENV=production \
   MOESHARE_INSTALL=docker
 RUN apt-get update \
   && apt-get upgrade -y --no-install-recommends \
+  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/moeshare
 COPY --from=ffmpeg /ffmpeg /usr/local/bin/ffmpeg

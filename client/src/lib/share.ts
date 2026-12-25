@@ -47,3 +47,12 @@ export function shareFormats(file: Shareable): ShareFormat[] {
     },
   ];
 }
+
+export function localPath(url: string) {
+  try {
+    const { pathname, search } = new URL(url, window.location.href);
+    return `${pathname}${search}`;
+  } catch {
+    return url;
+  }
+}

@@ -71,39 +71,55 @@ function sameOriginOnly(req, res, next) {
   next();
 }
 
-function requireApi({ admin = false, allowSetup = false } = {}) {
-  return (req, res, next) => {
+function requireApi({ admin = false, allowSetup = false, scope = null } = {}) {
+  return async (req, res, next) => {
+    if (scope && bearer(req)) {
+      await withToken(req, res);
+      assertScope(req, scope);
+      return next();
+    }
     if (!req.user) throw unauthorized('Deine Sitzung ist abgelaufen. Melde dich erneut an.', { code: 'unauthenticated' });
     assertSameOrigin(req);
     const setup = sessions.pendingSetup(req.user);
     if (setup && !allowSetup) throw setupError(setup);
     if (admin && !req.user.isAdmin) throw forbidden('Das dürfen nur Admins.', { code: 'forbidden' });
-    next();
+    return next();
   };
 }
 
-const bearer = (req) =>
-  String(req.headers.authorization || '')
-    .replace(/^Bearer\s+/i, '')
-    .trim();
+function bearer(req) {
+  const value = String(req.headers.authorization || '').trim();
+  return /^(basic|digest|negotiate|ntlm)\s/i.test(value) ? '' : value.replace(/^Bearer\s+/i, '').trim();
+}
 
 const SCOPE_LABELS = {
   upload: 'Dateien und Texte hochladen',
   links: 'Links kürzen',
   read: 'die Dateiliste lesen',
   delete: 'Dateien löschen',
+  edit: 'Dateien und Alben bearbeiten',
 };
 
+async function withToken(req, res) {
+  const resolved = await tokens.resolve(bearer(req));
+  if (!resolved) throw unauthorized('Ungültiges Token!');
+  if (resolved.user.status !== 'active') throw forbidden('Dieses Konto ist gesperrt.');
+  req.user = resolved.user;
+  req.session = null;
+  req.token = { id: resolved.tokenId, scopes: resolved.scopes, preset: resolved.preset };
+  req.language = i18n.detect(req, settings);
+  res.set('Content-Language', req.language);
+}
+
+function assertScope(req, scope) {
+  if (req.token && !tokens.allows(req.token.scopes, scope)) {
+    throw forbidden(`Dieses Token darf nicht: ${SCOPE_LABELS[scope]}.`, { code: 'scope', extra: { scope } });
+  }
+}
+
 async function apiAuth(req, res, next) {
-  const token = bearer(req);
-  if (token) {
-    const resolved = await tokens.resolve(token);
-    if (!resolved) throw unauthorized('Ungültiges Token!');
-    if (resolved.user.status !== 'active') throw forbidden('Dieses Konto ist gesperrt.');
-    req.user = resolved.user;
-    req.token = { id: resolved.tokenId, scopes: resolved.scopes, preset: resolved.preset };
-    req.language = i18n.detect(req, settings);
-    res.set('Content-Language', req.language);
+  if (bearer(req)) {
+    await withToken(req, res);
     return next();
   }
   if (!req.user) throw unauthorized('Authentifizierungstoken fehlt!');
@@ -115,9 +131,7 @@ async function apiAuth(req, res, next) {
 
 function tokenMay(scope) {
   return (req, res, next) => {
-    if (req.token && !tokens.allows(req.token.scopes, scope)) {
-      throw forbidden(`Dieses Token darf nicht: ${SCOPE_LABELS[scope]}.`, { code: 'scope', extra: { scope } });
-    }
+    assertScope(req, scope);
     next();
   };
 }

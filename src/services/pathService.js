@@ -17,9 +17,11 @@ const RESERVED = new Set(
     'help home i i18n icons images img impressum imprint info js legal login logout manifest.webmanifest media moderation news ' +
     'oauth oembed p password privacy profile profiles public raw register report reports reset robots.txt root rss s search ' +
     'security settings setup share share-target shares sharex signin signup sitemap.xml static status support sw.js system terms ' +
-    'u upload uploads user users v view views www .well-known healthz r requests metrics maintenance subtitles m nutzungsbedingungen'
+    'u upload uploads user users v view views www .well-known healthz r requests metrics maintenance subtitles m f nutzungsbedingungen'
   ).split(' ')
 );
+const HELD = new Set(['dav', 'up', 'guest', 'gast', 'extension', 'erweiterung', 'abo', 'share-links', 'webdav', 'freigabe']);
+const taken = (value) => RESERVED.has(value) || HELD.has(value);
 
 let byUser = new Map();
 let byName = new Map();
@@ -52,7 +54,7 @@ function suggestionFor(username) {
     .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/^[-_]+|[-_]+$/g, '')
     .slice(0, 32);
-  return PATTERN.test(base) && !RESERVED.has(base) ? base : '';
+  return PATTERN.test(base) && !taken(base) ? base : '';
 }
 
 const isReserved = (value) => RESERVED.has(String(value || '').toLowerCase());
@@ -69,7 +71,7 @@ function normalize(input) {
   if (value.length < 2 || value.length > 32 || !PATTERN.test(value)) {
     throw badRequest('Erlaubt sind 2 bis 32 Kleinbuchstaben, Ziffern, Bindestriche und Unterstriche.', { field: 'path' });
   }
-  if (RESERVED.has(value)) throw badRequest('Dieser Pfad ist für den Server reserviert.', { field: 'path' });
+  if (taken(value)) throw badRequest('Dieser Pfad ist für den Server reserviert.', { field: 'path' });
   return value;
 }
 

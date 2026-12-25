@@ -51,6 +51,13 @@ import AccountBoxOutlined from '@mui/icons-material/AccountBoxOutlined';
 import HistoryRounded from '@mui/icons-material/HistoryRounded';
 import ContentCutRounded from '@mui/icons-material/ContentCutRounded';
 import SubtitlesOutlined from '@mui/icons-material/SubtitlesOutlined';
+import AutoAwesomeMosaicOutlined from '@mui/icons-material/AutoAwesomeMosaicOutlined';
+import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined';
+import KeyRounded from '@mui/icons-material/KeyRounded';
+import MovieFilterOutlined from '@mui/icons-material/MovieFilterOutlined';
+import PictureAsPdfOutlined from '@mui/icons-material/PictureAsPdfOutlined';
+import PublicRounded from '@mui/icons-material/PublicRounded';
+import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import type { ExpiryChoice, FileItem, TagCount } from '../../lib/types';
 import { ApiError, uploadFromUrl, type UploadOptions } from '../../lib/api';
@@ -82,6 +89,9 @@ export function FileMenu({
   onStar,
   onFrame,
   onEmail,
+  onShares,
+  onPrivate,
+  onConvert,
   trash = false,
 }: {
   file: FileItem | null;
@@ -102,6 +112,9 @@ export function FileMenu({
   onStar?: (file: FileItem) => void;
   onFrame?: (file: FileItem) => void;
   onEmail?: (file: FileItem) => void;
+  onShares?: (file: FileItem) => void;
+  onPrivate?: (file: FileItem) => void;
+  onConvert?: (file: FileItem) => void;
   trash?: boolean;
 }) {
   const open = !!file && !!anchor;
@@ -141,6 +154,22 @@ export function FileMenu({
               >
                 <ListItemIcon>{file.starred ? <StarRounded /> : <StarBorderRounded />}</ListItemIcon>
                 {file.starred ? t('Aus Favoriten entfernen') : t('Zu Favoriten')}
+              </MenuItem>,
+            ]
+          : []),
+        ...(onShares && !isSealedName(file.filename) && !file.blocked
+          ? [
+              <MenuItem
+                key="shares"
+                onClick={() => {
+                  onClose();
+                  onShares(file);
+                }}
+              >
+                <ListItemIcon>
+                  <KeyRounded />
+                </ListItemIcon>
+                {t('Freigabelinks')}
               </MenuItem>,
             ]
           : []),
@@ -221,6 +250,22 @@ export function FileMenu({
                   <ContentCutRounded />
                 </ListItemIcon>
                 {t('Kürzen oder GIF machen')}
+              </MenuItem>,
+            ]
+          : []),
+        ...(onConvert && file.type === 'video'
+          ? [
+              <MenuItem
+                key="convert"
+                onClick={() => {
+                  onClose();
+                  onConvert(file);
+                }}
+              >
+                <ListItemIcon>
+                  <MovieFilterOutlined />
+                </ListItemIcon>
+                {t('Verkleinern oder umwandeln')}
               </MenuItem>,
             ]
           : []),
@@ -320,6 +365,20 @@ export function FileMenu({
               </MenuItem>,
             ]
           : []),
+        ...(onPrivate && !file.blocked
+          ? [
+              <MenuItem
+                key="private"
+                onClick={() => {
+                  onClose();
+                  onPrivate(file);
+                }}
+              >
+                <ListItemIcon>{file.private ? <PublicRounded /> : <VisibilityOffOutlined />}</ListItemIcon>
+                {file.private ? t('Öffentlich machen') : t('Privat schalten')}
+              </MenuItem>,
+            ]
+          : []),
         <MenuItem key="page" component="a" href={file.urls.view} target="_blank" rel="noopener" onClick={onClose}>
           <ListItemIcon>
             <OpenInNewRounded />
@@ -366,7 +425,7 @@ export function FileMenu({
 }
 
 export type BulkAction = 'tag' | 'untag' | 'expire' | 'protect' | 'unprotect' | 'warn';
-export type QuickAction = 'list' | 'unlist' | 'unwarn' | 'star' | 'unstar';
+export type QuickAction = 'list' | 'unlist' | 'unwarn' | 'star' | 'unstar' | 'private' | 'public';
 
 export function SelectionBar({
   count,
@@ -378,6 +437,9 @@ export function SelectionBar({
   onAlbum,
   onBulk,
   onQuick,
+  onCollage,
+  onPdf,
+  onDescribe,
   zipHref,
   trash = false,
   profiles = false,
@@ -391,6 +453,9 @@ export function SelectionBar({
   onAlbum?: () => void;
   onBulk?: (action: BulkAction) => void;
   onQuick?: (action: QuickAction) => void;
+  onCollage?: () => void;
+  onPdf?: () => void;
+  onDescribe?: () => void;
   zipHref?: string;
   trash?: boolean;
   profiles?: boolean;
@@ -504,6 +569,46 @@ export function SelectionBar({
                 {t('Aus Favoriten entfernen')}
               </MenuItem>
             )}
+            {(onCollage || onPdf || onDescribe) && <Divider />}
+            {onCollage && (
+              <MenuItem
+                onClick={() => {
+                  setAnchor(null);
+                  onCollage();
+                }}
+              >
+                <ListItemIcon>
+                  <AutoAwesomeMosaicOutlined />
+                </ListItemIcon>
+                {t('Collage machen')}
+              </MenuItem>
+            )}
+            {onPdf && (
+              <MenuItem
+                onClick={() => {
+                  setAnchor(null);
+                  onPdf();
+                }}
+              >
+                <ListItemIcon>
+                  <PictureAsPdfOutlined />
+                </ListItemIcon>
+                {t('Bilder als PDF')}
+              </MenuItem>
+            )}
+            {onDescribe && (
+              <MenuItem
+                onClick={() => {
+                  setAnchor(null);
+                  onDescribe();
+                }}
+              >
+                <ListItemIcon>
+                  <AutoAwesomeOutlined />
+                </ListItemIcon>
+                {t('Beschreiben lassen')}
+              </MenuItem>
+            )}
             {onQuick && <Divider />}
             <MenuItem onClick={() => bulk('tag')}>
               <ListItemIcon>
@@ -535,6 +640,22 @@ export function SelectionBar({
               </ListItemIcon>
               {t('Schutz entfernen')}
             </MenuItem>
+            {onQuick && (
+              <MenuItem onClick={() => quick('private')}>
+                <ListItemIcon>
+                  <VisibilityOffOutlined />
+                </ListItemIcon>
+                {t('Privat schalten')}
+              </MenuItem>
+            )}
+            {onQuick && (
+              <MenuItem onClick={() => quick('public')}>
+                <ListItemIcon>
+                  <PublicRounded />
+                </ListItemIcon>
+                {t('Öffentlich machen')}
+              </MenuItem>
+            )}
             <Divider />
             <MenuItem onClick={() => bulk('warn')}>
               <ListItemIcon>

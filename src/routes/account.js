@@ -28,6 +28,7 @@ const exporter = require('../services/exportService');
 const avatars = require('../services/avatarService');
 const profileIcons = require('../services/profileIconService');
 const autoShare = require('../services/autoShareService');
+const subscriptions = require('../services/subscriptionService');
 const profiles = require('../services/profileService');
 const paths = require('../services/pathService');
 const storage = require('../services/storageService');
@@ -193,6 +194,11 @@ async function overview(req) {
       export: exporter.enabled(),
       avatars: { enabled: avatars.enabled(), animated: settings.get('profiles.animatedAvatars'), maxBytes: avatars.MAX_INPUT_BYTES },
       customAddresses: settings.get('links.customAddresses'),
+      webdav: settings.get('uploads.webdav'),
+      terminal: settings.get('uploads.terminal'),
+      extension: settings.get('uploads.extension'),
+      docs: settings.get('api.docs') !== 'off',
+      subscriptions: subscriptions.enabled(),
     },
   };
 }

@@ -88,7 +88,10 @@ async function embedFor(record) {
 
 function lockedTags(record, urls, locale) {
   const tag = (attr, key, value) => `<meta ${attr}="${key}" content="${escapeHtml(value)}" />`;
-  const title = i18n.translate(settings.get('site.language'), record.password_hash ? 'Geschützte Datei' : 'Datei zum einmaligen Abruf');
+  const title = i18n.translate(
+    settings.get('site.language'),
+    record.password_hash ? 'Geschützte Datei' : Number(record.restricted) ? 'Private Datei' : 'Datei zum einmaligen Abruf'
+  );
   return [
     tag('property', 'og:url', urls.view),
     tag('property', 'og:locale', locale),
@@ -146,7 +149,7 @@ function metaTags(record, embed, { domain = null, locale = 'de_DE' } = {}) {
   const { type } = files.typeOf(record.filename, record.syntax);
   const ext = extensionOf(record.filename);
   const urls = files.urlsFor(record, { domain });
-  if (record.password_hash || record.max_views) return lockedTags(record, urls, locale);
+  if (record.password_hash || record.max_views || Number(record.restricted)) return lockedTags(record, urls, locale);
   if (isSealedName(record.filename)) return sealedTags(urls, locale);
   if (hasWarning(record)) return warningTags(record, embed, urls, type, locale);
   const width = record.resolution_width || 0;
@@ -164,7 +167,7 @@ function metaTags(record, embed, { domain = null, locale = 'de_DE' } = {}) {
   tags.push(tag('name', 'theme-color', embed.themeColor));
 
   if (type === 'image') {
-    tags.push(tag('property', 'og:type', 'website'), tag('property', 'og:image', urls.direct), tag('name', 'twitter:image', urls.direct));
+    tags.push(tag('property', 'og:type', 'website'), tag('property', 'og:image', urls.display), tag('name', 'twitter:image', urls.display));
     if (width && height) tags.push(tag('property', 'og:image:width', width), tag('property', 'og:image:height', height));
     if (record.alt_text) tags.push(tag('property', 'og:image:alt', record.alt_text), tag('name', 'twitter:image:alt', record.alt_text));
     tags.push(tag('name', 'twitter:card', embed.largeImage ? 'summary_large_image' : 'summary'));

@@ -486,6 +486,20 @@ ensure_node() {
   [ "$(node_version)" -ge "$NODE_MAJOR" ] || fail "$(t "Node.js $NODE_MAJOR ließ sich nicht installieren." "Node.js $NODE_MAJOR could not be installed.")"
 }
 
+ocr_packages() {
+  command -v tesseract >/dev/null 2>&1 && return 0
+  (
+    case "$PM" in
+      apt-get) install_packages tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng ;;
+      dnf | yum) install_packages tesseract tesseract-langpack-deu tesseract-langpack-eng ;;
+      zypper) install_packages tesseract-ocr tesseract-ocr-traineddata-german tesseract-ocr-traineddata-english ;;
+      pacman) install_packages tesseract tesseract-data-deu tesseract-data-eng ;;
+      apk) install_packages tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng ;;
+    esac
+  ) 2>/dev/null || true
+  command -v tesseract >/dev/null 2>&1 || warn "$(t 'Tesseract fehlt. Ohne Tesseract wird kein Text in Bildern erkannt.' 'Tesseract is missing. Without it no text in images is recognized.')"
+}
+
 node_packages() {
   step "$(t 'Pakete werden installiert' 'Installing packages')"
   case "$PM" in
@@ -496,6 +510,7 @@ node_packages() {
     apk) install_packages git ca-certificates ffmpeg python3 make g++ ;;
   esac
   command -v ffmpeg >/dev/null 2>&1 || warn "$(t 'FFmpeg fehlt. Ohne FFmpeg gibt es keine Video-Vorschauen.' 'FFmpeg is missing. Without it there are no video previews.')"
+  ocr_packages
   ensure_node
 }
 

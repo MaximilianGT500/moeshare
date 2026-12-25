@@ -34,6 +34,10 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - [Bildschirm aufnehmen](#bildschirm-aufnehmen)
 - [Vom Handy hochladen](#vom-handy-hochladen)
 - [Sprachnotizen](#sprachnotizen)
+- [Browser-Erweiterung](#browser-erweiterung)
+- [Netzlaufwerk](#netzlaufwerk)
+- [Hochladen aus dem Terminal](#hochladen-aus-dem-terminal)
+- [Hochladen ohne Konto](#hochladen-ohne-konto)
 - [Discord-App](#discord-app)
 - [Telegram-Bot](#telegram-bot)
 - [Automatisch teilen](#automatisch-teilen)
@@ -44,13 +48,17 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - [Anordnung der Albumseite](#anordnung-der-albumseite)
 - [Vorschau für Dokumente, Daten und Code](#vorschau-für-dokumente-daten-und-code)
 - [Datei-Anfragen](#datei-anfragen)
+- [Private Dateien und Freigabelinks](#private-dateien-und-freigabelinks)
 - [QR-Codes](#qr-codes)
 - [Eigene Adressen und eigener Pfad](#eigene-adressen-und-eigener-pfad)
+- [Lustige Links](#lustige-links)
 - [Ende-zu-Ende verschlüsselt teilen](#ende-zu-ende-verschlüsselt-teilen)
 - [Papierkorb, Statistiken und ZIP](#papierkorb-statistiken-und-zip)
 - [Große Dateien, Ordner und Versionen](#große-dateien-ordner-und-versionen)
 - [Gemeinsame Alben](#gemeinsame-alben)
 - [Duplikate und Volltextsuche](#duplikate-und-volltextsuche)
+- [Text in Bildern](#text-in-bildern)
+- [KI-Helfer](#ki-helfer)
 - [Farbe, Zeitraum und Upload-Kalender](#farbe-zeitraum-und-upload-kalender)
 - [Aufräumen](#aufräumen)
 - [Unbenutzte Dateien](#unbenutzte-dateien)
@@ -63,7 +71,9 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - [Bilder bearbeiten](#bilder-bearbeiten)
 - [Bilder optimieren und Wasserzeichen](#bilder-optimieren-und-wasserzeichen)
 - [Bildgrößen über die Adresse](#bildgrößen-über-die-adresse)
+- [Collagen und PDF](#collagen-und-pdf)
 - [Videos kürzen und GIFs](#videos-kürzen-und-gifs)
+- [Videos verkleinern und umwandeln](#videos-verkleinern-und-umwandeln)
 - [Videos für alle Browser](#videos-für-alle-browser)
 - [Untertitel](#untertitel)
 - [Inhaltswarnungen](#inhaltswarnungen)
@@ -78,11 +88,13 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - [Profilseiten](#profilseiten)
 - [Profilbilder](#profilbilder)
 - [Diashow und RSS-Feeds](#diashow-und-rss-feeds)
+- [Live-Diashow, Gäste und Abos](#live-diashow-gäste-und-abos)
 - [Eigene Domains](#eigene-domains)
 - [Impressum und Datenschutz für eigene Domains](#impressum-und-datenschutz-für-eigene-domains)
 - [Melden und Moderation](#melden-und-moderation)
 - [E-Mail](#e-mail)
 - [Push-Benachrichtigungen](#push-benachrichtigungen)
+- [Glocke](#glocke)
 - [Wochenbericht und Erinnerungen](#wochenbericht-und-erinnerungen)
 - [Benachrichtigungen](#benachrichtigungen)
 - [Virenscan mit ClamAV](#virenscan-mit-clamav)
@@ -98,6 +110,7 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - [Sprache](#sprache)
 - [Anmelden über andere Dienste](#anmelden-über-andere-dienste)
 - [Anmeldung ohne Passwort](#anmeldung-ohne-passwort)
+- [Passwörter aus Datenlecks](#passwörter-aus-datenlecks)
 - [Einmal-Links](#einmal-links)
 - [Hinweis bei neuen Anmeldungen](#hinweis-bei-neuen-anmeldungen)
 - [Startseite, Impressum und Links](#startseite-impressum-und-links)
@@ -124,15 +137,23 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - **Bildschirm aufnehmen** im Browser: Bildschirmfoto oder Bildschirmvideo mit Ton, direkt hochgeladen, auch auf dem Mac und unter Linux
 - **Vom Handy hochladen**: Das Dashboard zeigt einen QR-Code, das Handy scannt ihn und lädt Fotos, Videos und Dateien ohne Anmeldung hoch. Sie erscheinen sofort am Rechner
 - **Sprachnotizen** direkt im Browser aufnehmen, mit Pegel, Pause und Vorhören
+- **Browser-Erweiterung** für Chrome, Edge und Firefox: Bilder, Links und markierten Text per Rechtsklick speichern oder kürzen, dazu Bildschirmfotos vom Tab, einem Ausschnitt oder der ganzen Seite
+- **Netzlaufwerk (WebDAV)**: Dateien und Alben als Ordner im Explorer, im Finder oder in rclone, was du hineinziehst, wird hochgeladen
+- **Aus dem Terminal**: `curl -T datei` schickt eine Datei oder die Ausgabe eines Befehls ab und antwortet mit dem Link
+- **Hochladen ohne Konto**: auf Wunsch lädt jeder auf der Startseite hoch, mit Grenzen für Größe, Anzahl und Dauer
 - **Discord-App**: Anhänge aus Discord per Rechtsklick dauerhaft speichern statt mit Links, die nach einem Tag ablaufen, dazu `/hochladen` und `/kürzen`, auf jedem Server und in DMs
 - **Telegram-Bot**: Fotos, Videos, Dateien, Sprachnachrichten und Texte einfach an den Bot deiner Instanz schicken, er speichert sie im Konto und antwortet mit dem Link. Hashtags werden zu Tags, ein einzelner Link wird gekürzt
 - **Große Dateien** gehen im Browser in Teilen hoch und laufen nach einem Abbruch an derselben Stelle weiter, auch nach dem Neuladen der Seite
 - **Ordner und ZIP-Archive** als Album hochladen, entpackt wird im Browser
 - **Texte und Code** wie in einem Pastebin, mit Syntaxhervorhebung, aus ShareX oder direkt im Browser
 - **Vorschau für PDF, Markdown, CSV, ZIP, Schriften, JSON, Notebooks und Diffs**: PDFs im Browser, Markdown formatiert, Tabellen als Tabelle, ZIP-Archive mit ihrem Inhalt, aus dem sich einzelne Dateien herunterladen lassen, Schriftdateien mit Probetext in mehreren Größen, JSON als aufklappbarer Baum, Jupyter-Notebooks mit Zellen und Ergebnissen und Diffs mit farbigen Zeilen
+- **Vorschau für Word, Excel, PowerPoint und OpenDocument**: Dokumente, Tabellen und Folien erscheinen direkt im Browser, ohne dass sie den Server verlassen
+- **3D-Modelle und 360°-Fotos**: STL, OBJ, PLY, GLB und 3MF zum Drehen, Rundumfotos zum Umsehen
+- **HEIC, TIFF, PSD und RAW**: iPhone-Fotos werden zu JPEG, für die anderen gibt es ein Vorschaubild, das jeder Browser zeigt
 - **Kurzlinks** für lange Adressen, auch direkt aus ShareX. MoeShare prüft die Ziele regelmäßig und markiert Links, die ins Leere führen, auf Wunsch zeigt eine Zwischenseite vorher, wohin es geht
 - **Kurzlinks nach Gerät und Sprache**: ein Link, der iPhones in den App Store, Android-Geräte zu Google Play und Besucher je nach Sprache auf die passende Seite schickt
 - **Schutz pro Upload**: Ablaufzeit, Passwort oder nur ein einziger Abruf, für Dateien, Texte und Kurzlinks
+- **Private Dateien und Freigabelinks**: Dateien, die nur du siehst, und für jede Person ein eigener Link mit Ablauf, Passwort und Höchstzahl an Aufrufen, einzeln widerrufbar
 - **Ende-zu-Ende verschlüsselt teilen**: Dateien und Texte werden schon im Browser verschlüsselt, den Schlüssel enthält nur der Link, der Server kennt weder Inhalt noch Namen
 - **Inhaltswarnungen**: Bilder und Videos erscheinen erst nach einem Klick, auch die Vorschau in Discord bleibt verschwommen
 - **Alben und Tags**: Dateien ordnen und als Album mit eigener Seite teilen, in Reihen, als Raster, Mauerwerk oder Zeitleiste nach Aufnahmetag, als ZIP herunterladen und gemeinsam mit anderen Konten füllen
@@ -140,6 +161,8 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - **Duplikate**: Mehrfach hochgeladene Dateien zeigt das Dashboard an, auf der Festplatte liegen sie nur einmal
 - **Ähnliche Bilder**: Serienfotos, mehrere Screenshots vom selben Fenster und leicht bearbeitete Kopien findet das Aufräumen auch dann, wenn die Dateien nicht genau gleich sind
 - **Volltextsuche** in Texten, Code und anderen Textdateien
+- **Text in Bildern**: Der Server liest Text aus Bildschirmfotos und Scans. Er lässt sich suchen, im Bild markieren und kopieren
+- **KI-Helfer** nach Wahl, mit Ollama auf dem eigenen Rechner oder jedem OpenAI-kompatiblen Dienst: Titel, Alternativtexte und Tags vorschlagen, Videos und Aufnahmen mitschreiben
 - **Nach Farbe und Zeitraum filtern**: Bilder und Videos nach ihrer Hauptfarbe finden, etwa alles Blaue, und Uploads auf die letzten 7 Tage, dieses Jahr oder ein eigenes Datum eingrenzen
 - **Upload-Kalender**: ein ganzes Jahr auf einen Blick, je dunkler ein Tag, desto mehr Uploads. Ein Klick zeigt die Dateien dieses Tages
 - **Papierkorb**: Gelöschtes lässt sich 30 Tage lang zurückholen
@@ -154,6 +177,7 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - **Alternativtexte nachtragen**: Bilder und Videos ohne Beschreibung der Reihe nach durchgehen, Bild für Bild
 - **Statistiken** pro Datei, Kurzlink und Album: Aufrufe, Vorschauen in Discord und Co., Downloads und woher die Besucher kommen, ganz ohne IP-Adressen
 - **Adressen nach Wahl**: lange ID, kurze Zeichenfolge, Wörter, Emojis, unsichtbare Zeichen oder der Originalname, auf Wunsch über mehrere Domains
+- **Lustige Links**: Adressen wie `/view/paws-at-you`, in den Stilen Memes, UwU, Doge, Gaming, Programmierer, Jugendsprache, Ausreden, Tastatur-Chaos und Kaomoji oder mit eigenen Sprüchen
 - **Ansichtsseiten** mit Bild-, Video- und Audioplayer in sechs Designs, mit Farben aus der Datei oder eigener Akzentfarbe, wählbarer Schrift, ein- und ausblendbaren Angaben und auf Wunsch eigenem CSS
 - **Kameradaten**: Kamera, Objektiv, Brennweite, Blende, Belichtungszeit, ISO und Aufnahmezeit aus jedem Foto, im Dashboard immer und auf der Ansichtsseite nur, wenn du es willst. Standort, Seriennummer und Namen bleiben draußen
 - **Wellenform**: Audiodateien zeigen ihre echte Wellenform, ein Klick oder eine Pfeiltaste springt an die Stelle
@@ -163,6 +187,8 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - **Beschreibung und Alternativtext** für jede Datei: stehen auf der Ansichtsseite und in Link-Vorschauen, helfen Menschen mit Screenreader und werden durchsucht, auch direkt aus ShareX
 - **Reaktionen** auf Dateien und Alben: Besucher reagieren mit 👍 ❤️ 😂 😮 🔥 👏, ohne Konto und ohne dass MoeShare IP-Adressen speichert. Neue Reaktionen kommen gesammelt per E-Mail oder Push
 - **Kommentare** unter Dateien und Alben, mit Konto oder auf Wunsch auch von Gästen, mit Schutz vor Spam, Moderation und gesammelten Hinweisen per E-Mail oder Push
+- **Antworten und Marken in Kommentaren**: auf Kommentare antworten, eine Stelle im Bild oder einen Zeitpunkt im Video markieren
+- **Glocke**: Kommentare, eingegangene Dateien, fertige Aufgaben und neue Bilder in abonnierten Alben an einer Stelle
 - **Einbetten**: Bilder, Videos, Audio, Alben und die Profilkarte mit einem iframe-Code in Blogs und Foren einbauen, dazu fertige Codes für Markdown, BBCode und HTML und **oEmbed** für WordPress, Ghost und Co.
 - **Automatisch teilen**: Neue Uploads landen als Link bei Discord, Slack, Telegram, ntfy, Matrix, Mastodon oder einem eigenen Webhook, mit bis zu zehn Regeln, Filtern nach Tag und Dateityp und eigener Nachricht
 - **Sortierregeln**: Neue Uploads sortieren sich selbst, je nach Dateityp, Endung, Namensmuster, Größe oder Weg, etwa ShareX, Handy oder Telegram: in ein Album, mit Tags, Ablaufzeit, Inhaltswarnung oder als Favorit
@@ -171,6 +197,8 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - **Profilseiten** als Link-in-Bio-Seite: bis zu 30 Links mit Symbolen (automatisch, über 80 Dienste, Emojis oder eigene Bilder), Überschriften und Zeitplan, dazu Klickzahlen und „Kontakt speichern“, ausgewählte Dateien und öffentliche Alben
 - **Profilbilder** mit Zuschnitt im Browser, aus einer Datei oder den eigenen Uploads, bewegte GIFs bleiben bewegt
 - **Diashow** für Alben im Vollbild, mit Tastatur und Wischen, und **RSS-Feeds** für Profile und Alben
+- **Live-Diashow und Gäste**: Auf einer Feier scannen alle den QR-Code, laden Fotos ins Album und sehen sie sofort auf dem Bildschirm
+- **Alben abonnieren**: Wer ein Album sehen darf, bekommt Bescheid, wenn neue Dateien dazukommen, mit Konto über die Glocke, sonst per E-Mail
 - **Eigene Adressen** für Dateien, Kurzlinks und Alben wie `/view/urlaub`, dazu ein **eigener Pfad** statt `/view/`, etwa `/max/JrinQR99`. Alte Adressen leiten weiter
 - **Eigene Domains pro Konto**, bestätigt über einen TXT-Eintrag im DNS, mit kurzen Links wie `bilder.deinname.de/JrinQR99`, die Zertifikate holt Caddy von selbst
 - **Impressum und Datenschutz pro Domain**: aus einer Vorlage, als eigener Text oder als Link, damit jede eigene Domain rechtlich sauber ist
@@ -181,6 +209,8 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - **Bildgrößen über die Adresse**: `?w=800`, `?h=600`, `?fit=cover` oder `?format=webp` an der direkten Adresse liefern eine passende Fassung, zwischengespeichert und mit denselben Schutzregeln
 - **Wasserzeichen** aus Text oder Logo, automatisch auf jedem neuen Bild
 - **Videos kürzen und GIFs erstellen** direkt im Dashboard
+- **Videos verkleinern**: auf 20 MB für Discord oder jede andere Größe, mit anderem Tempo, ohne Ton oder nur der Ton als MP3
+- **Collagen und PDF**: mehrere Bilder zu einer Collage legen oder zu einem PDF binden, auf Wunsch mit durchsuchbarem Text
 - **Videos für alle Browser**: HEVC, 10 Bit, MKV oder AVI bekommen im Hintergrund eine H.264-Fassung, hochkant gefilmte und anamorphe Videos erscheinen im richtigen Format
 - **Untertitel** als SRT oder WebVTT für jedes Video, mehrere Sprachen pro Video
 - **Datei-Anfragen**: ein Link, über den andere dir Dateien schicken, ohne Konto, mit Passwort, Ablaufzeit und Grenzen
@@ -206,6 +236,7 @@ Offizielle Instance: [v3.moeshare.eu](https://v3.moeshare.eu).
 - **Einmal-Links**, die genau einmal anmelden und von selbst ablaufen: von Admins erstellt, per E-Mail angefordert oder von anderen Systemen über die API, auf Wunsch erst nach Freigabe durch einen Admin
 - **Benutzerverwaltung** mit Rollen, Speicherlimits, Einladungslinks, Sperren und Aktivitätsprotokoll
 - **API-Tokens** für ShareX und Skripte, mehrere pro Konto und einzeln widerrufbar, die `.sxcu`-Dateien für Dateien, Texte und Kurzlinks gibt es per Klick. Jedes Token bekommt auf Wunsch eigene **Rechte**, etwa nur hochladen, und **Vorgaben** wie Album, Tags, Ablaufzeit oder Inhaltswarnung
+- **API-Dokumentation** im Browser unter `/api/docs`, mit Beispielen für curl, JavaScript und Python und einer OpenAPI-Beschreibung
 - **Datenbank nach Wahl**: SQLite, PostgreSQL oder MySQL/MariaDB, der Umzug geht mit einem Befehl
 - **Umzug von Zipline, XBackBone und Chibisafe** mit Konten, Alben, Texten und Kurzlinks, alte Links leiten weiter
 - **Datenexport**: Jede Person lädt alle eigenen Dateien und Angaben als ZIP herunter
@@ -361,7 +392,8 @@ Wer Uploads aus ShareX gleich schützen oder einsortieren will, ergänzt in der 
 | `X-Password` | `geheim` | Datei, Text oder Kurzlink nur mit Passwort |
 | `X-Once` | `true` | Nur ein einziger Abruf, danach ist die Datei weg |
 | `X-Max-Views` | `5` | Höchstens so viele Abrufe |
-| `X-Url-Style` | `words` | Adressstil: `uuid`, `random`, `words`, `emoji`, `invisible` oder `original` |
+| `X-Url-Style` | `words` | Adressstil: `uuid`, `random`, `words`, `emoji`, `invisible`, `original` oder einer der [lustigen Stile](#lustige-links) wie `memes` |
+| `X-Private` | `true` | [Privat](#private-dateien-und-freigabelinks): nur du siehst die Datei, bis du einen Freigabelink verschickst |
 | `X-Domain` | `https://img.example.com` | Eine der unter **Admin › Einstellungen** eingetragenen Domains oder eine [eigene Domain](#eigene-domains), `random` für eine zufällige |
 | `X-Title` | `Mein Skript` | Titel für Texte und Dateien, Umlaute URL-kodiert |
 | `X-Description` | `Urlaub%20am%20See` | [Beschreibung](#beschreibung-und-alternativtext) mit bis zu 2000 Zeichen, URL-kodiert, `%0A` für einen Zeilenumbruch |
@@ -398,10 +430,11 @@ Ein Token muss nicht alles dürfen. Beim Anlegen unter **Konto › ShareX und AP
 | --- | --- |
 | Hochladen | Dateien und Texte hochladen, neue Fassungen anlegen und große Dateien in Teilen über `/api/uploads` |
 | Links kürzen | Kurzlinks über `/api/shorten` anlegen |
-| Dateiliste lesen | `GET /files` abrufen |
+| Lesen | Dateien, Alben und Kurzlinks über die API auflisten und eigene Dateien herunterladen |
+| Bearbeiten | Titel, Tags und Alben ändern, Freigabelinks anlegen und beenden |
 | Löschen | Dateien über `DELETE /file/:dateiname` in den Papierkorb legen |
 
-Fehlt ein Recht, antwortet MoeShare mit 403, `code: "scope"` und einem Hinweis wie „Dieses Token darf nicht: Links kürzen.“. Bestehende Tokens und neue Tokens mit allen Häkchen dürfen alles. Zum [Anmelden mit einem Token](#update-von-einer-älteren-version) taugen nur Tokens mit allen Rechten.
+Fehlt ein Recht, antwortet MoeShare mit 403, `code: "scope"` und einem Hinweis wie „Dieses Token darf nicht: Links kürzen.“. Bestehende Tokens ohne eigene Auswahl und neue Tokens mit allen Häkchen dürfen alles. Zum [Anmelden mit einem Token](#update-von-einer-älteren-version) taugen nur Tokens mit allen Rechten.
 
 Unter „Vorgaben für Uploads“ legst du fest, was für alles gilt, das mit diesem Token hochgeladen wird: ein Album, Tags, wann die Dateien gelöscht werden, den Adressstil und eine Inhaltswarnung, auf Wunsch mit Text. Ein Token „ShareX Arbeit“ legt Bildschirmfotos so etwa direkt mit dem Tag `arbeit` ins Album „Arbeit“ und lässt sie nach 30 Tagen ablaufen. Schickt das Programm selbst eine Angabe mit, etwa `X-Tags` oder `X-Expires`, gilt diese. Was weder das Programm noch das Token festlegt, kommt aus deinen Vorlieben unter **Konto › Einstellungen**. Wird das Album aus den Vorgaben gelöscht, landen neue Uploads einfach ohne Album im Konto. Smarte Alben gehen als Vorgabe nicht, sie füllen sich ja selbst.
 
@@ -410,7 +443,7 @@ Unter „Vorgaben für Uploads“ legst du fest, was für alles gilt, das mit di
 Im Dashboard nimmt der Knopf **Bildschirm aufnehmen** neben „Von URL hochladen“ direkt im Browser auf, ganz ohne ShareX:
 
 - **Bildschirmfoto**: Du wählst einen Bildschirm, ein Fenster oder einen Tab, MoeShare macht ein Bild davon und lädt es sofort hoch.
-- **Bildschirmvideo**: Die Aufnahme läuft, bis du in der Leiste unten auf **Stopp** klickst, pausieren und verwerfen geht dort auch. Danach siehst du das Video noch einmal und lädst es hoch oder speicherst es nur auf dem Rechner. Auf Wunsch kommen der Ton vom Bildschirm und dein Mikrofon mit ins Video.
+- **Bildschirmvideo**: Die Aufnahme läuft, bis du in der Leiste unten auf **Stopp** klickst, pausieren und verwerfen geht dort auch. Danach siehst du das Video noch einmal und lädst es hoch oder speicherst es nur auf dem Rechner. Auf Wunsch kommen der Ton vom Bildschirm und dein Mikrofon mit ins Video, und dein Kamerabild erscheint rund in einer Ecke.
 
 Videos landen als WebM (in Safari als MP4) in der normalen Warteschlange, große Aufnahmen gehen in Teilen hoch. Die Aufnahme braucht einen aktuellen Browser am Rechner, auf Handys gibt es den Knopf nicht, weil dort kein Browser den Bildschirm freigibt.
 
@@ -430,6 +463,61 @@ Admins schalten die Funktion unter **Admin › Einstellungen › Uploads › Vom
 Mit dem Mikrofon-Knopf über den Dateien nimmst du eine **Sprachnotiz** auf, ganz ohne App. Ein Pegel zeigt, ob das Mikrofon etwas hört, zwischendurch kannst du pausieren. Nach dem Stopp hörst du die Aufnahme an, gibst ihr einen Namen und lädst sie hoch oder nimmst neu auf. Eine Aufnahme darf bis zu 15 Minuten lang sein. Je nach Browser entsteht eine M4A-, OGG- oder WEBA-Datei, die MoeShare wie jede andere Audiodatei mit Wellenform zeigt. Der Browser fragt beim ersten Mal, ob er das Mikrofon benutzen darf.
 
 `.weba` gehört ab 3.11.0 zu den Audioformaten. Hast du die Liste unter **Admin › Einstellungen › Uploads › Dateitypen** selbst angepasst, nimm die Endung dort dazu.
+
+## Browser-Erweiterung
+
+Unter **Konto › ShareX und API › Browser-Erweiterung** lädst du eine Erweiterung herunter, in der Adresse und Zugang schon eingetragen sind. Danach geht per Rechtsklick:
+
+- ein **Bild**, Video oder eine Audiodatei von einer Webseite speichern, auch wenn sie nur mit deiner Anmeldung auf der Seite sichtbar ist
+- einen **Link** oder die aktuelle Seite kürzen
+- **markierten Text** als Text-Seite ablegen
+- ein **Bildschirmfoto** vom sichtbaren Teil, von einem Ausschnitt oder von der ganzen Seite
+
+Der fertige Link liegt danach in der Zwischenablage. Im kleinen Fenster der Erweiterung lädst du auch Dateien vom Rechner hoch und stellst ein, ob Uploads privat sind und wann sie ablaufen.
+
+**Chrome, Edge, Brave, Opera und Vivaldi**: ZIP-Datei in einen Ordner entpacken, der liegen bleiben darf, unter `chrome://extensions` (in Edge `edge://extensions`) den Entwicklermodus einschalten, „Entpackte Erweiterung laden“ anklicken und den Ordner wählen.
+
+**Firefox** ab Version 128: Zum Ausprobieren unter `about:debugging#/runtime/this-firefox` „Temporäres Add-on laden“ und die ZIP-Datei wählen, nach einem Neustart ist sie wieder weg. Auf Dauer nimmt Firefox nur signierte Erweiterungen an: Reich die ZIP-Datei bei [addons.mozilla.org](https://addons.mozilla.org) als selbst verteiltes Add-on ein und installiere die `.xpi`, die du zurückbekommst.
+
+In der Datei steckt ein eigenes Token für dein Konto, gib sie nicht weiter. Widerrufen lässt es sich unter „API-Tokens“. Admins schalten die Erweiterung unter **Admin › Einstellungen › Uploads › Netzlaufwerk, Terminal und Browser** ab.
+
+## Netzlaufwerk
+
+Über WebDAV erscheinen deine Dateien und Alben als Ordner im Explorer, im Finder oder in jedem Programm, das WebDAV kann. Unter **Konto › ShareX und API › Netzlaufwerk › Verbinden** bekommst du die Adresse `https://share.example.com/dav`, deinen Benutzernamen und ein eigenes Passwort. Dein Kontopasswort funktioniert dort nicht, und das Laufwerk-Passwort widerrufst du jederzeit einzeln.
+
+| Ordner | Inhalt |
+| --- | --- |
+| `Dateien/2026-12` | alle Uploads, nach Monaten sortiert |
+| `Alben/<Titel>` | die Dateien eines Albums. Ein neuer Ordner legt ein Album an |
+
+Was du hineinziehst, wird hochgeladen, mit deinen Vorlieben und [Sortierregeln](#sortierregeln). Umbenennen und Ersetzen behalten den Link, ein Ersetzen legt die alte Fassung unter [Versionen](#große-dateien-ordner-und-versionen) ab. Löschen verschiebt in den Papierkorb. Ziehst du eine Datei aus einem Album, nimmst du sie nur aus dem Album heraus.
+
+- **Windows** verbindet sich nur über HTTPS und überträgt ab Werk höchstens 50 MB pro Datei. Für größere nimmst du WinSCP oder rclone.
+- **macOS**: im Finder „Gehe zu › Mit Server verbinden“.
+- **Linux**: in Dateien (GNOME) oder Dolphin (KDE), auf der Kommandozeile mit rclone.
+- **iPhone und Android**: mit einer Datei-App, die WebDAV kann.
+
+Ein Reverse-Proxy muss die Methoden von WebDAV (`PROPFIND`, `MKCOL`, `MOVE`, `COPY`, `LOCK` und andere) durchlassen. Caddy, nginx und Traefik tun das ohne weitere Einstellung.
+
+## Hochladen aus dem Terminal
+
+```bash
+curl -u emi:ms_… -T bild.png https://share.example.com/up/
+dmesg | curl -u emi:ms_… -T - https://share.example.com/up/dmesg.txt
+curl -u emi:ms_… -T bild.png "https://share.example.com/up/?expires=7d&private=1&tags=arbeit"
+```
+
+Zurück kommt nur der Link, bereit zum Weiterverarbeiten. Alle Angaben aus der Tabelle unter [ShareX verbinden](#sharex-verbinden) gehen auch hier, als Teil der Adresse (`expires`, `password`, `once`, `private`, `album`, `tags`, `title`, `slug`, `warning` und so weiter) oder als Header. Mit `json=1` kommt die ganze Antwort als JSON. In der PowerShell schreibst du `curl.exe` statt `curl`. Fertige Zeilen mit deinem Token und eine Funktion für die `.bashrc` stehen unter **Konto › ShareX und API › Andere Programme › Eine Zeile im Terminal**.
+
+## Hochladen ohne Konto
+
+Unter **Admin › Einstellungen › Uploads › Hochladen ohne Konto** öffnest du die Instanz für alle: Auf der Startseite und unter `/gast` lädt dann jeder hoch, ohne sich anzumelden. Ab Werk ist das aus. Du legst fest,
+
+- in welchem Konto die Dateien landen, am besten in einem eigenen
+- welche Dateien gehen (alles, Bilder, Videos und Audio oder nur Bilder), wie groß sie sein dürfen und wie viele Uploads pro Tag und Internetanschluss erlaubt sind
+- nach welcher Zeit sie verschwinden, „nie“ gibt es hier nicht
+
+Wer hochlädt, bekommt den Link und kann die Datei im selben Browser wieder löschen. Gezählt wird mit einem Kürzel, das täglich wechselt, IP-Adressen speichert MoeShare nicht. Behalte die [Meldungen](#melden-und-moderation) im Blick, wenn du das einschaltest.
 
 ## Discord-App
 
@@ -556,6 +644,8 @@ Etwa einmal pro Woche ruft MoeShare das Ziel jedes Kurzlinks auf, zuerst nur den
 
 Mit **Zwischenseite vor der Weiterleitung** sehen Besucher zuerst, wohin ein Kurzlink führt: die Domain groß, die ganze Adresse und Hinweise, wenn die Verbindung nicht verschlüsselt ist oder das Ziel bei der letzten Prüfung nicht erreichbar war. Erst mit „Weiter“ geht es zum Ziel, und erst dann zählt der Klick. Einschalten lässt sie sich pro Link beim Kürzen oder Bearbeiten, über die API mit `"interstitial": true`. Unter **Admin › Einstellungen › Funktionen › Zwischenseite** gilt sie auf Wunsch für alle Kurzlinks. Ein `+` am Ende zeigt die Seite für jeden Kurzlink, etwa `/s/abc+`. Die Notiz zu einem Link bleibt dabei privat.
 
+Mit **Eigene Vorschau** bestimmst du Titel, Beschreibung und Bild, die Discord, WhatsApp und andere zeigen, wenn jemand den Kurzlink verschickt. Als Bild dient eine deiner öffentlichen Dateien. Ohne Angaben zählt die Vorschau des Ziels.
+
 ## Kurzlinks nach Gerät und Sprache
 
 Ein Kurzlink kann je nach Besucher woanders hinführen. Beim Kürzen oder Bearbeiten öffnest du **Ziele nach Gerät und Sprache**:
@@ -589,6 +679,10 @@ Viele Dateien zeigt die Ansichtsseite direkt an, statt nur einen Download anzubi
 - **JSON** als aufklappbarer Baum mit farbigen Werten, dazu „Alles aufklappen“ und „Alles zuklappen“. Lange Listen zeigt der Baum in Schritten von 200 Einträgen.
 - **Jupyter-Notebooks** (`.ipynb`) mit Markdown-Zellen, Code mit Syntaxhervorhebung, Ausführungsnummern und Ergebnissen: Text, Fehlermeldungen und Bilder. HTML- und JavaScript-Ausgaben zeigt MoeShare aus Sicherheitsgründen nicht an.
 - **Diffs und Patches** (`.diff`, `.patch`) pro Datei mit Zeilennummern, hinzugefügte Zeilen grün, entfernte rot, dazu die Zahl der Änderungen.
+- **Word, Excel und PowerPoint** (`.docx`, `.xlsx`, `.pptx`) und **OpenDocument** (`.odt`, `.ods`, `.odp`): Dokumente mit Überschriften, Listen, Tabellen und Bildern, Tabellen mit allen Blättern und formatierten Zahlen, Präsentationen als Folien mit Notizen und Vollbild. MoeShare liest die Dateien selbst, kein fremder Dienst sieht sie. Makros laufen nicht, und die Vorschau kommt dem Original nahe, ist aber keine Druckansicht. Bis 80 MB.
+- **3D-Modelle** als STL, OBJ, PLY, GLB oder 3MF zum Drehen und Zoomen, mit Gitternetz, Maßen und Zahl der Dreiecke. Bis 200 MB.
+- **360°-Fotos und -Videos**: Aufnahmen, die sich selbst so ausweisen, erscheinen zum Umsehen mit Maus, Finger oder durch Bewegen des Handys. Beim Bearbeiten schaltest du die Ansicht von Hand an oder aus.
+- **HEIC, TIFF, PSD und RAW** (`.cr2`, `.cr3`, `.nef`, `.arw`, `.dng`, `.orf`, `.rw2`, `.raf`) als Bild, das jeder Browser zeigt, heruntergeladen wird das Original. iPhone-Fotos in HEIC werden beim Hochladen zu JPEG, das schaltest du unter **Admin › Einstellungen › Bilder › iPhone-Fotos umwandeln** ab.
 - **Schriften** als TTF, OTF, WOFF oder WOFF2 mit einem Probetext, den du selbst ändern und mit einem Regler vergrößern kannst, dazu Alphabet, Ziffern, Umlaute und Satzzeichen und derselbe Text in 12 bis 32 Pixeln. In der großen Ansicht im Dashboard steht ein „Aa“ mit Probesatz in der Schrift. Kann der Browser eine Datei nicht als Schrift lesen, bleibt der Download.
 
 Markdown, CSV, JSON und Diffs kommen wie andere Texte bis 512 KB in die Vorschau, Notebooks bis 8 MB, größere Dateien gibt es als Download. Über „Quelltext“ siehst du jede Datei, wie sie ist.
@@ -607,9 +701,17 @@ Pro Anfrage stellst du ein:
 
 Die Dateien landen in deinem Konto und zählen zu deinem Speicher, im Dashboard siehst du, wer was geschickt hat. Eine Anfrage lässt sich jederzeit schließen und wieder öffnen. Admins schalten die Funktion unter **Admin › Einstellungen › Funktionen** ab und legen fest, wie viele offene Anfragen ein Konto haben darf (Standard 20).
 
+## Private Dateien und Freigabelinks
+
+Eine **private** Datei siehst nur du, auch wenn jemand ihre Adresse kennt. Privat schaltest du beim Hochladen, später im Menü der Datei, für mehrere Dateien auf einmal oder unter **Konto › Einstellungen** für alle neuen Uploads. In öffentlichen Alben, auf der Profilseite und in Feeds taucht sie nicht auf.
+
+Für andere öffnest du sie mit **Freigabelinks** unter **Teilen › Freigabelinks**, etwa `/f/aB3…`. Jeder Link hat eigene Regeln: für wen er ist (das siehst nur du), Ablaufzeit, Passwort, Höchstzahl an Aufrufen und ob Herunterladen erlaubt ist. Du siehst, wie oft und wann er zuletzt geöffnet wurde, und ziehst jeden einzeln zurück. Mit dem ersten Freigabelink wird eine öffentliche Datei privat. Pro Datei gehen bis zu 50 Links, alle zusammen stehen im Dashboard unter **Links › Freigabelinks**.
+
+Ohne „Herunterladen“ fehlt nur der Knopf. Wer etwas ansehen kann, kann es mit Aufwand auch speichern. Admins schalten Freigabelinks unter **Admin › Einstellungen › Funktionen** ab, bestehende führen dann ins Leere und private Dateien bleiben privat.
+
 ## QR-Codes
 
-Bei Dateien (im Teilen-Menü der Dateiansicht), Kurzlinks, Alben, deinem Profil und Datei-Anfragen gibt es einen QR-Code, zum Abscannen mit dem Handy oder zum Speichern als PNG oder SVG. Für Datei-Anfragen druckst du daraus einen **Aushang** mit Titel, Nachricht, großem QR-Code und Adresse, etwa für eine Feier, auf der alle ihre Fotos hochladen sollen.
+Bei Dateien (im Teilen-Menü der Dateiansicht), Kurzlinks, Alben, deinem Profil und Datei-Anfragen gibt es einen QR-Code, zum Abscannen mit dem Handy oder zum Speichern als PNG oder SVG. Unter **Gestalten** im selben Fenster wählst du Form und Farben des Musters, einen Verlauf und ein Bild für die Mitte. Für Datei-Anfragen druckst du daraus einen **Aushang** mit Titel, Nachricht, großem QR-Code und Adresse, etwa für eine Feier, auf der alle ihre Fotos hochladen sollen.
 
 ## Eigene Adressen und eigener Pfad
 
@@ -620,6 +722,27 @@ Statt einer zufälligen Adresse bekommt eine Datei auf Wunsch eine selbst gewäh
 Mit einem **eigenen Pfad** steht in deinen Links dein Name statt `/view/`, etwa `https://share.example.com/max/JrinQR99`. Den Pfad legst du unter **Konto › Einstellungen** fest: 2 bis 32 Kleinbuchstaben, Ziffern, Binde- und Unterstriche. Namen, die der Server selbst braucht, wie `admin` oder `api`, und die Benutzernamen anderer Konten gehen nicht. Links mit `/view/` funktionieren weiter, und `/max` allein öffnet deine [Profilseite](#profilseiten), sofern sie eingeschaltet ist. Änderst du den Pfad, leiten alte Links weiter und der alte Pfad bleibt für andere gesperrt. Admins geben den Pfad eines Kontos unter **Admin › Benutzer** wieder frei.
 
 Beides schaltest du unter **Admin › Einstellungen › Funktionen** ab. Ohne eigene Pfade leiten solche Links wieder auf `/view/` weiter.
+
+## Lustige Links
+
+Statt einer Zeichenfolge bekommt ein Upload auf Wunsch einen Spruch als Adresse, etwa `https://share.example.com/view/paws-at-you`. Den Stil wählst du unter **Konto › Einstellungen › Adressstil**, pro Token, beim einzelnen Upload oder mit `X-Url-Style`:
+
+| Stil | Beispiel |
+| --- | --- |
+| `memes` | bunt gemischt aus allen folgenden |
+| `uwu` | `paws-at-you`, `boops-your-snoot-softly` |
+| `doge` | `much-wow-such-link` |
+| `gaming` | `press-f-to-upload`, `boss-music-starts-playing` |
+| `dev` | `works-on-my-machine`, `it-was-dns-again` |
+| `slang` | `kein-scherz-bruder` |
+| `excuses` | `die-katze-war-es` |
+| `keysmash` | `asdfhjklgsh` |
+| `kaomoji` | `ʕ•ᴥ•ʔ` |
+| `own` | deine eigenen Sprüche |
+
+Jeder Spruch wird nur einmal vergeben, ist einer schon weg, hängt MoeShare etwas an. Eigene Sprüche trägst du unter **Konto › Einstellungen › Eigene Sprüche** ein, einen pro Zeile und bis zu 200, Admins legen welche für alle fest. Darin setzt der Server Zufälliges ein: `{zahl}`, `{tier}`, `{wort}`, `{datum}` und `{name}`, etwa `{tier}-starrt-dich-an`. Der Würfel neben „Eigene Adresse“ würfelt einen Vorschlag für eine einzelne Datei.
+
+Solche Adressen sind leichter zu erraten als zufällige. Vertrauliches stellst du besser auf [privat](#private-dateien-und-freigabelinks).
 
 ## Ende-zu-Ende verschlüsselt teilen
 
@@ -664,6 +787,30 @@ Ein Album lässt sich mit bis zu 20 anderen Konten teilen. Öffne es unter **Alb
 **Volltextsuche**: Die Suche im Dashboard findet Wörter auch im Inhalt von Texten, Code und anderen Textdateien, bei großen Dateien in den ersten 512 KB, und zeigt die Fundstelle direkt an der Datei. Unter **Admin › Einstellungen › Funktionen** lässt sie sich auf Dateinamen und Titel beschränken.
 
 Nach dem Update auf 3.2 berechnet MoeShare für vorhandene Dateien im Hintergrund Prüfsummen und nimmt bestehende Texte in den Suchindex auf, ein paar Dutzend Dateien pro Minute.
+
+## Text in Bildern
+
+MoeShare liest Text aus Bildschirmfotos, Memes und eingescannten Seiten, mit [Tesseract](https://github.com/tesseract-ocr/tesseract) auf dem eigenen Server. Die Suche im Dashboard findet danach auch Wörter, die nur im Bild stehen. Auf der Ansichtsseite und in der großen Ansicht zeigt **Text im Bild** den Text zum Kopieren, und im Bild selbst lassen sich die Wörter mit der Maus markieren.
+
+Das läuft im Hintergrund, auch für Bilder, die schon da sind. Unter **Admin › Einstellungen › Bilder › Text in Bildern** wählst du die Sprachen und siehst den Stand. Im Docker-Image ist Tesseract mit Deutsch und Englisch dabei, das Installationsskript richtet es ebenfalls ein. Von Hand geht es unter Debian und Ubuntu so, weitere Sprachen heißen `tesseract-ocr-fra`, `tesseract-ocr-jpn` und so weiter:
+
+```bash
+sudo apt install tesseract-ocr tesseract-ocr-deu
+```
+
+## KI-Helfer
+
+Auf Wunsch schlägt ein KI-Modell beim Bearbeiten Titel, Alternativtext und Tags vor und schreibt mit, was in Videos und Aufnahmen gesagt wird. Gespeichert wird erst, was du übernimmst. Mitschriften werden zu [Untertiteln](#untertitel) und zu durchsuchbarem Text, ein Klick auf eine Zeile springt an die Stelle.
+
+Ab Werk ist alles aus und nichts verlässt den Server. Unter **Admin › Einstellungen › KI-Helfer** trägst du einen Dienst mit OpenAI-kompatibler Adresse ein, das kann auch dein eigener Rechner sein:
+
+| Dienst | Adresse | Hinweis |
+| --- | --- | --- |
+| [Ollama](https://ollama.com) | `http://127.0.0.1:11434/v1` | mit einem Modell, das Bilder versteht, etwa `qwen3-vl:4b`. Läuft MoeShare in Docker, heißt der Rechner `host.docker.internal` |
+| LM Studio | `http://127.0.0.1:1234/v1` | wie bei Ollama |
+| Anbieter im Internet | etwa `https://api.openai.com/v1` | mit API-Schlüssel |
+
+Für Mitschriften braucht es ein Sprachmodell wie Whisper, dafür lässt sich eine zweite Adresse angeben, etwa ein Server mit faster-whisper. **Alternativtexte automatisch eintragen** versorgt neue Bilder ohne Zutun. Bei einem Dienst im Internet gehen verkleinerte Bilder und Tonspuren an dessen Betreiber, das gehört dann in deine Datenschutzerklärung. Verschlüsselte Dateien bleiben immer außen vor.
 
 ## Aufräumen
 
@@ -757,9 +904,20 @@ Ein Beispiel: `https://share.example.com/uploads/max/sonnenuntergang.png?w=800&f
 
 Unter **Admin › Einstellungen › Bilder › Bildgrößen über die Adresse** schaltest du die Funktion ab oder änderst die Größe des Zwischenspeichers, unter **Admin › Speicher** siehst du, wie voll er ist, und leerst ihn.
 
+## Collagen und PDF
+
+Markiere im Dashboard mehrere Bilder und öffne das Menü mit weiteren Aktionen:
+
+- **Collage machen** legt bis zu 30 Bilder zusammen: als Raster, als ganze Bilder in Zeilen, eins groß und der Rest klein, nebeneinander oder untereinander. Format, Abstand, runde Ecken und Hintergrund stellst du ein, zwei angetippte Bilder tauschen den Platz.
+- **Bilder als PDF** bindet bis zu 200 Bilder in ein PDF, etwa abfotografierte Seiten. Reihenfolge, Seitengröße und Rand sind wählbar, [erkannter Text](#text-in-bildern) liegt auf Wunsch unsichtbar darüber und macht das PDF durchsuchbar.
+
 ## Videos kürzen und GIFs
 
 Ein Video öffnest du im Dashboard über das Menü der Datei oder in der großen Ansicht mit „Kürzen oder GIF machen“. Start und Ende legst du auf einer Zeitleiste fest, der Ausschnitt lässt sich vorher abspielen. Als **MP4** speicherst du ihn mit oder ohne Ton als neue Datei oder als neue Fassung des Videos, dann bleibt der Link gleich. Als **GIF** wählst du 10 bis 25 Bilder pro Sekunde und eine Breite von 320 bis 800 Pixeln, ein GIF darf höchstens 30 Sekunden lang sein. FFmpeg rechnet auf dem Server im Hintergrund, den Fortschritt zeigt der Dialog. Das Ergebnis übernimmt die Inhaltswarnung des Videos und zählt zum Speicher wie jeder andere Upload.
+
+## Videos verkleinern und umwandeln
+
+Im Menü eines Videos rechnet **Verkleinern oder umwandeln** es auf eine Größe herunter, die passt: 20 MB für Discord ohne Nitro, 50 MB für Nitro Basic, 10 oder 100 MB oder eine eigene Größe. Dazu wählst du die Auflösung, das Tempo und ob der Ton bleibt. Das Ergebnis wird eine neue Datei oder eine neue Fassung mit demselben Link. **Nur der Ton (MP3)** speichert die Tonspur als eigene Datei. Gerechnet wird mit FFmpeg im Hintergrund.
 
 ## Videos für alle Browser
 
@@ -812,6 +970,8 @@ Im Dashboard steht die Zahl der Reaktionen auf jeder Kachel und in den Details, 
 Unter Dateien und Alben können Besucher kommentieren. Wer das darf, legen Admins unter **Admin › Einstellungen › Funktionen › Kommentare** fest: niemand, nur angemeldete Konten (Standard) oder alle, auch Gäste mit einem Namen.
 
 - Jede Person schaltet Kommentare für ihre Ansichtsseiten unter **Gestalten › Was die Seite zeigt** ab und für einzelne Dateien und Alben beim Bearbeiten an oder aus.
+- **Antworten**: Auf jeden Kommentar lässt sich antworten, die Person bekommt Bescheid.
+- **Marken**: In Bildern markierst du eine Stelle, bei Videos und Audio den aktuellen Zeitpunkt. Ein Klick auf die Marke zeigt die Stelle oder springt dorthin, unter dem Video stehen alle Zeitpunkte auf einer Leiste.
 - **Moderation**: Besitzer und Admins blenden Kommentare aus oder löschen sie, ausgeblendete sehen nur sie. Wer selbst kommentiert hat, löscht seinen Kommentar, Gäste 24 Stunden lang im selben Browser. Antworten des Besitzers tragen ein Abzeichen.
 - **Gegen Spam**: ein unsichtbares Feld, in das nur Bots etwas schreiben, höchstens fünf Kommentare in zehn Minuten und 40 am Tag pro Person, ohne dass MoeShare IP-Adressen speichert, eine Liste gesperrter Wörter und, solange du es nicht erlaubst, keine Links von Gästen. Mehr als drei Links gehen nie.
 - **Hinweise**: Neue Kommentare kommen gesammelt per E-Mail oder Push, wie bei den [Reaktionen](#reaktionen). Im Dashboard unter **Statistik** stehen die neuesten Kommentare zu deinen Uploads, Kacheln zeigen die Zahl.
@@ -896,6 +1056,14 @@ Auf jeder Albumseite startet **Diashow** die Bilder und Videos im Vollbild. Bild
 
 Profile und Alben haben einen Atom-Feed für jeden Feed-Reader: `/u/<name>/feed.xml` mit den Dateien und Alben, die auf dem Profil stehen, und `/a/<code>/feed.xml` mit den Dateien eines Albums. Auf eigenen Domains liegt der Feed des Profils unter `/feed.xml`. Alben mit Passwort und private Alben haben keinen Feed, Bilder mit Inhaltswarnung erscheinen im Feed ohne Vorschau.
 
+## Live-Diashow, Gäste und Abos
+
+Für Feiern und Ausflüge schaltest du in einem Album **Gäste laden mit hoch** ein. Auf der Albumseite erscheint dann ein Knopf, über den alle ohne Konto Bilder und Videos beitragen, sie landen direkt im Album. Den passenden QR-Code zum Aushängen gibt es daneben.
+
+Die **Live-Diashow** (im Menü neben „Diashow“ oder mit `?live=1` an der Adresse) zeigt neue Bilder, sobald sie da sind, ideal für einen Fernseher oder Beamer. Auf Wunsch steht der QR-Code zum Mitmachen in der Ecke.
+
+Wer ein Album sehen darf, kann es **abonnieren** und bekommt gesammelt Bescheid, wenn neue Dateien dazukommen: mit Konto über die Glocke und wie unter **Konto › Einstellungen › Benachrichtigungen** gewählt, sonst per E-Mail nach einer Bestätigung. Abbestellen geht mit einem Klick in jeder Nachricht. Admins schalten Abos unter **Admin › Einstellungen › Funktionen** ab.
+
 ## Eigene Domains
 
 Mit einer eigenen Domain zeigt MoeShare Dateien, Alben, Kurzlinks und die Profilseite einer Person zusätzlich unter einer Adresse, die ihr gehört, etwa `bilder.deinname.de`. Anders als die [Domains des Servers](#mehrere-domains) gehört so eine Domain genau einem Konto, und unter ihr ist nur dessen Inhalt erreichbar.
@@ -964,6 +1132,10 @@ Ein Tipp auf den Hinweis öffnet die passende Seite. „Test senden“ prüft di
 Zugestellt wird über den Push-Dienst des Browsers, also über Google, Mozilla, Apple oder Microsoft, andere Adressen nimmt MoeShare nicht an. Die Nachrichten sind verschlüsselt (RFC 8291), der Push-Dienst sieht nur, dass eine kommt. Die Schlüssel des Servers (VAPID) erzeugt MoeShare selbst und speichert sie verschlüsselt. Für deine Datenschutzerklärung: Pro Gerät speichert MoeShare die Adresse beim Push-Dienst, die Schlüssel des Browsers und einen Gerätenamen wie „Chrome auf Android“. Das bleibt, bis Push dort ausgeschaltet wird, der Push-Dienst die Adresse aufgibt oder zehn Zustellungen nacheinander scheitern.
 
 Unter **Admin › Einstellungen › Allgemein › App** schaltest du Push für alle ab.
+
+## Glocke
+
+Die Glocke in der Navigation sammelt, was für dich passiert ist: Kommentare und Antworten, eingegangene Dateien, fertige und fehlgeschlagene Aufgaben, neue Bilder in abonnierten Alben, Anmeldungen auf neuen Geräten und Hinweise zum Speicher. Sie funktioniert ohne E-Mail und Push und erscheint in der Sprache der Oberfläche.
 
 ## Wochenbericht und Erinnerungen
 
@@ -1159,9 +1331,9 @@ Probleme stehen oben, jedes mit einem Tipp, wo du es behebst. **Bericht kopieren
 
 ## Einstellungen und Umgebungsvariablen
 
-Alle Einstellungen stehen in der Datenbank und werden unter **Admin › Einstellungen** geändert: Allgemein, Uploads, Bilder, Funktionen, Virenscan, Eigene Domains, Speicherort, Sicherungen, E-Mail, Anmeldung, Anmeldedienste, Rechtliches und Links, Benachrichtigungen, Import und System. Änderungen gelten sofort, auch für alle Prozesse im PM2-Cluster.
+Alle Einstellungen stehen in der Datenbank und werden unter **Admin › Einstellungen** geändert: Allgemein, Uploads, Bilder, KI-Helfer, Funktionen, Virenscan, Eigene Domains, Speicherort, Sicherungen, E-Mail, Anmeldung, Anmeldedienste, Rechtliches und Links, Benachrichtigungen, Import und System. Änderungen gelten sofort, auch für alle Prozesse im PM2-Cluster.
 
-Unter **Konto › Einstellungen** legt jede Person eigene Vorlieben fest: Sprache, Adressstil, automatisches Löschen nach einer Zeit, ob Bilder optimiert werden, ob Besucher die [Kameradaten](#kameradaten-und-wellenform) sehen und, wenn es mehrere gibt, die Domain. Sie gelten im Browser genauso wie für ShareX.
+Unter **Konto › Einstellungen** legt jede Person eigene Vorlieben fest: Sprache, Adressstil, automatisches Löschen nach einer Zeit, ob neue Uploads privat sind, ob Bilder optimiert werden, ob Besucher die [Kameradaten](#kameradaten-und-wellenform) sehen und, wenn es mehrere gibt, die Domain. Sie gelten im Browser genauso wie für ShareX.
 
 Umgebungsvariablen sind nur noch optional. Du kannst sie als `.env` im Projektordner, in der `docker-compose.yml` oder direkt beim Start setzen:
 
@@ -1170,6 +1342,8 @@ Umgebungsvariablen sind nur noch optional. Du kannst sie als `.env` im Projektor
 | `PORT` | `3000` | Port, auf dem MoeShare lauscht |
 | `DATABASE_URL` | SQLite in `db/` | Datenbank, siehe [Datenbank](#datenbank). Hat Vorrang vor der Auswahl im Assistenten. |
 | `FFMPEG_PATH` | `ffmpeg` aus dem `PATH` | Pfad zu FFmpeg für Video-Vorschauen, Streaming, gekürzte Videos und GIFs |
+| `TESSERACT_PATH` | `tesseract` aus dem `PATH` | Pfad zu Tesseract für den [Text in Bildern](#text-in-bildern) |
+| `BREACH_URL` | `https://api.pwnedpasswords.com` | Eigener Spiegel für die Prüfung auf [Passwörter aus Datenlecks](#passwörter-aus-datenlecks) |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` oder `error`. Mit `debug` steht jede Anfrage mit Dauer und Request-ID im Log. |
 | `LOG_FORMAT` | `text` | `text` für die Konsole, `json` für Loki, Graylog, Elasticsearch und Co. |
 | `NO_COLOR` / `FORCE_COLOR` | | Farben im Log abschalten oder erzwingen. Ohne Angabe gibt es Farben nur im Terminal. |
@@ -1225,6 +1399,10 @@ Damit sich niemand aussperrt, lässt sich der Schalter nur umlegen, wenn dein ei
 Neue Konten bekommen kein Passwort mehr. Bei der Registrierung reicht der Benutzername, gleich danach richtet die Person einen Passkey ein. Sind Passkeys abgeschaltet, gibt es neue Konten nur über einen Anmeldedienst. Legt ein Admin ein Konto an, bietet MoeShare direkt einen Einmal-Link für die erste Anmeldung an.
 
 Kommst du selbst nicht mehr hinein, hilft die [Kommandozeile](#kommandozeile): `node cli.js login-link <name>` gibt einen Einmal-Link aus, `node cli.js password-login an` schaltet die Anmeldung mit Passwort wieder ein.
+
+## Passwörter aus Datenlecks
+
+Unter **Admin › Einstellungen › Anmeldung › Passwörter aus Datenlecks ablehnen** prüft MoeShare neue Passwörter bei [Have I Been Pwned](https://haveibeenpwned.com/Passwords). Übertragen werden nur die ersten fünf Zeichen einer Prüfsumme, nie das Passwort und nie ein Name. Ist der Dienst nicht erreichbar, geht es ohne Prüfung weiter. Ab Werk ist das aus.
 
 ## Einmal-Links
 
@@ -1433,13 +1611,13 @@ Abschalten lässt sich die Prüfung dort oder unter **Admin › Einstellungen �
 
 ```json
 {
-  "version": "3.11.0",
-  "date": "2026-11-27",
-  "changelog": "https://moeshare.moestudio.net/changelog.html#v3.11.0",
-  "security": false,
+  "version": "3.12.0",
+  "date": "2026-12-25",
+  "changelog": "https://moeshare.moestudio.net/changelog.html#v3.12.0",
+  "security": true,
   "notes": {
-    "de": ["Sortierregeln, Uploads vom Handy, Sprachnotizen, Kommentare, Bildgrößen über die Adresse und eine Systemprüfung"],
-    "en": ["Sort rules, uploads from your phone, voice memos, comments, image sizes via the URL and a system check"]
+    "de": ["Netzlaufwerk, Browser-Erweiterung, Text in Bildern, Vorschau für Office und 3D, Freigabelinks und lustige Links"],
+    "en": ["Network drive, browser extension, text in images, previews for Office and 3D, share links and funny links"]
   }
 }
 ```
@@ -1454,6 +1632,8 @@ Was neu ist und worauf du beim Update achten musst, steht im [Changelog](https:/
 4. MoeShare starten.
 
 Beim ersten Start sichert MoeShare die Datenbank automatisch nach `db/backups/` und bringt sie auf den neuen Stand. Bestehende Discord-Verknüpfungen bleiben dabei erhalten. Werte aus einer alten `.env` (zum Beispiel `SITE_TITLE` oder `MAX_FILE_SIZE_MB`) werden einmalig übernommen, danach meldet das Log, welche Variablen du entfernen kannst. Bisherige ShareX-Tokens funktionieren weiter. Für Konten aus älteren Versionen ist zunächst auch die Anmeldung mit dem Token möglich, damit sich alle ein Passwort setzen können. Unter **Admin › Einstellungen › Anmeldung** schaltest du das ab.
+
+Beim Update auf 3.12 kommen Tabellen für Freigabelinks, die Glocke und Album-Abos dazu, Dateien, Alben, Kurzlinks, Kommentare und der Suchindex bekommen neue Spalten. Bilder liest MoeShare danach im Hintergrund auf [Text](#text-in-bildern), sofern Tesseract da ist: Im Docker-Image ist es dabei, das Installationsskript holt es beim Update nach, sonst installierst du es selbst. [Netzlaufwerk](#netzlaufwerk), [Terminal](#hochladen-aus-dem-terminal), [Browser-Erweiterung](#browser-erweiterung), [Freigabelinks](#private-dateien-und-freigabelinks) und Album-Abos sind an, [KI-Helfer](#ki-helfer), [Hochladen ohne Konto](#hochladen-ohne-konto) und die Prüfung auf Datenlecks bleiben aus, bis du sie einschaltest. Die Beschreibung der API unter `/api/docs` sehen angemeldete Konten. Tokens mit dem Recht „Lesen“ sehen jetzt alle Angaben zu eigenen Dateien und laden sie auch herunter, bisher gab es nur die Liste der Namen. Neu ist das Recht „Bearbeiten“, Tokens mit allen Rechten haben es automatisch, eingeschränkte nicht. Hast du die Bildformate unter **Admin › Einstellungen › Uploads › Dateitypen** selbst angepasst, nimm `.tif`, `.heic`, `.heif`, `.psd` und die RAW-Formate dort dazu.
 
 Beim Update auf 3.9 bekommen API-Tokens Felder für [Rechte und Vorgaben](#rechte-und-vorgaben-für-tokens) und Dateien einen Fingerabdruck für [ähnliche Bilder](#aufräumen) und eine Farbe für den [Farbfilter](#farbe-zeitraum-und-upload-kalender). Dazu kommt eine Tabelle für verbundene Telegram-Konten. Bestehende Tokens dürfen weiter alles. Fingerabdrücke und Farben für vorhandene Bilder rechnet MoeShare danach im Hintergrund nach, 30 Bilder pro Minute, bis dahin fehlen ältere Bilder in diesen Listen. Der [Telegram-Bot](#telegram-bot) bleibt aus, bis du ihn einschaltest. Der Hinweis „Speicher fast voll“ ist für alle an, die E-Mail oder Push nutzen, Wochenbericht und Erinnerung an ablaufende Dateien schaltet jede Person selbst ein. Die Anmeldung mit Token geht nur noch mit Tokens, die alle Rechte haben, also mit allen bisherigen.
 
@@ -1519,7 +1699,9 @@ Mit Docker heißen die Befehle `docker compose exec moeshare moeshare register`,
 
 ## API
 
-Skripte und Uploader melden sich mit einem API-Token im Header `Authorization` an. Alle Upload-Wege verstehen die Angaben aus der Tabelle unter [ShareX verbinden](#sharex-verbinden), als Header oder als Feld im Formular bzw. im JSON (`expires`, `password`, `once`, `maxViews`, `urlStyle`, `domain`, `title`, `description`, `alt`, `syntax`, `tags`, `album`, `warning`, `optimize`, `watermark`, `publishAt`).
+Skripte und Uploader melden sich mit einem API-Token im Header `Authorization` an. Alle Upload-Wege verstehen die Angaben aus der Tabelle unter [ShareX verbinden](#sharex-verbinden), als Header oder als Feld im Formular bzw. im JSON (`expires`, `password`, `once`, `maxViews`, `urlStyle`, `domain`, `title`, `description`, `alt`, `syntax`, `tags`, `album`, `warning`, `optimize`, `watermark`, `private`, `publishAt`).
+
+Unter `/api/docs` steht eine Beschreibung mit Beispielen für curl, JavaScript und Python, unter `/openapi.json` dieselbe im OpenAPI-Format. Wer sie sieht, legst du unter **Admin › Einstellungen › Funktionen › Für Entwickler** fest: alle, angemeldete Konten (Standard) oder niemand. Lesen, Hochladen, Bearbeiten, Kürzen und Löschen gehen mit einem Token, alles rund um das Konto selbst (Einstellungen, Regeln, Benachrichtigungen, KI-Helfer) nur mit einer Anmeldung im Browser.
 
 | Methode | Pfad | Beschreibung |
 | --- | --- | --- |
@@ -1537,6 +1719,9 @@ Skripte und Uploader melden sich mit einem API-Token im Header `Authorization` a
 | `GET` | `/api/files/memories` | [Rückblick](#favoriten-und-rückblick) für heute: `{ memories: [{ years, files }] }` |
 | `GET` | `/api/files/year?year=2025` | [Jahresrückblick](#jahresrückblick): Uploads, Größe, Typen, Monate, Wochentage, Stunden, Serie, beliebteste Dateien und mehr, ohne `year` das laufende Jahr |
 | `PATCH` | `/api/files/:id` | Eigene Datei ändern, unter anderem `title`, `description`, `alt`, `starred`, `tags`, `warning` und `publishAt` (`null` veröffentlicht sofort). Antwort: `{ file }` |
+| `PUT` | `/up/:dateiname` | Rohe Datei [aus dem Terminal](#hochladen-aus-dem-terminal), auch mit Benutzername und Token als Basic-Anmeldung. Antwort: der Link als Text, mit `json=1` JSON |
+| `GET` | `/api/files/:id/shares` | [Freigabelinks](#private-dateien-und-freigabelinks) einer Datei. `POST` legt einen an (`name`, `expires`, `password`, `maxViews`, `download`), `PATCH /api/shares/:id` ändert ihn, `DELETE` beendet ihn |
+| `GET` | `/api/files/:id/text` | [Text im Bild](#text-in-bildern) oder Mitschrift eines Videos |
 | `POST` | `/api/files/:id/email` | Datei [per E-Mail teilen](#per-e-mail-teilen): `{ to: [..], message }`. Antwort: `{ ok, sent }` |
 | `POST` | `/api/albums` | Album anlegen, mit `rule: { tag, type, starred, days }` als [smartes Album](#smarte-alben) und `layout` für die [Anordnung](#anordnung-der-albumseite). `PATCH /api/albums/:id` ändert beides, `rule: null` macht es wieder zu einem normalen Album |
 | `GET` | `/api/links?broken=1` | Nur Kurzlinks, deren Ziel bei der letzten [Prüfung](#kurzlinks-prüfen-und-zwischenseite) nicht erreichbar war. Jeder Link hat `check: { status, checkedAt, brokenSince }` und `interstitial` |
@@ -1551,7 +1736,7 @@ Skripte und Uploader melden sich mit einem API-Token im Header `Authorization` a
 | `GET` | `/api/comments/recent` | Die neuesten [Kommentare](#kommentare) zu deinen Dateien und Alben. `PATCH /api/comments/:id` mit `{ hidden }` blendet einen aus, `DELETE` löscht ihn |
 | `DELETE` | `/file/:dateiname` | Eigene Datei in den Papierkorb legen, ohne Papierkorb sofort löschen. Antwort: `{ ok, trashed }` |
 
-Öffentlich erreichbar sind `/view/:dateiname` (Ansichtsseite), `/download/:dateiname`, `/view/:dateiname/zip` und `/view/:dateiname/zip/:nr` ([Inhalt von ZIP-Archiven](#vorschau-für-dokumente-daten-und-code) und einzelne Dateien daraus), `/uploads/:benutzer/:dateiname` (die Datei selbst), `/s/:code` (Kurzlinks), `/a/:code` (Alben), `/a/:code/zip` (Album als ZIP), `/u/:benutzer` (Profilseiten), `/u/:benutzer/icons/:schlüssel` (eigene Symbole), `/u/:benutzer/contact.vcf` ([Kontakt speichern](#statistik-und-kontakt)), `/frame/:dateiname`, `/frame/a/:code` und `/frame/u/:benutzer` ([Einbetten](#einbetten)), `/oembed?url=…` (oEmbed für Dateien, Alben und Profile), `POST /view/:dateiname/react` und `POST /a/:code/react` mit `{ "reaction": "love" }` ([Reaktionen](#reaktionen)), `/view/:dateiname/comments` und `/a/:code/comments` ([Kommentare](#kommentare)), `/m/:code` ([Vom Handy hochladen](#vom-handy-hochladen)), `/nutzungsbedingungen`, `/a/:code/feed.xml` und `/u/:benutzer/feed.xml` ([RSS-Feeds](#diashow-und-rss-feeds)), `/r/:code` ([Datei-Anfragen](#datei-anfragen)), `/api/discord/interactions` (nur mit Signatur von Discord, siehe [Discord-App](#discord-app)), `/report` (Inhalt melden), `/oembed/:dateiname`, `/api/home` (Statistiken der Startseite), `/api/domains/tls` (Abfrage für Caddy), `/impressum`, `/datenschutz` und `/healthz` für Health-Checks. `/metrics` antwortet nur mit dem Token aus [Metriken für Prometheus](#metriken-für-prometheus). Geschützte Dateien liefert MoeShare erst nach Eingabe des Passworts auf der Ansichtsseite aus.
+Öffentlich erreichbar sind `/view/:dateiname` (Ansichtsseite), `/download/:dateiname`, `/view/:dateiname/zip` und `/view/:dateiname/zip/:nr` ([Inhalt von ZIP-Archiven](#vorschau-für-dokumente-daten-und-code) und einzelne Dateien daraus), `/uploads/:benutzer/:dateiname` (die Datei selbst), `/s/:code` (Kurzlinks), `/a/:code` (Alben), `/a/:code/zip` (Album als ZIP), `/u/:benutzer` (Profilseiten), `/u/:benutzer/icons/:schlüssel` (eigene Symbole), `/u/:benutzer/contact.vcf` ([Kontakt speichern](#statistik-und-kontakt)), `/frame/:dateiname`, `/frame/a/:code` und `/frame/u/:benutzer` ([Einbetten](#einbetten)), `/oembed?url=…` (oEmbed für Dateien, Alben und Profile), `POST /view/:dateiname/react` und `POST /a/:code/react` mit `{ "reaction": "love" }` ([Reaktionen](#reaktionen)), `/view/:dateiname/comments` und `/a/:code/comments` ([Kommentare](#kommentare)), `/m/:code` ([Vom Handy hochladen](#vom-handy-hochladen)), `/f/:code` ([Freigabelinks](#private-dateien-und-freigabelinks)), `/gast` ([Hochladen ohne Konto](#hochladen-ohne-konto), wenn eingeschaltet), `/dav` ([Netzlaufwerk](#netzlaufwerk), nur mit Token), `/nutzungsbedingungen`, `/a/:code/feed.xml` und `/u/:benutzer/feed.xml` ([RSS-Feeds](#diashow-und-rss-feeds)), `/r/:code` ([Datei-Anfragen](#datei-anfragen)), `/api/discord/interactions` (nur mit Signatur von Discord, siehe [Discord-App](#discord-app)), `/report` (Inhalt melden), `/oembed/:dateiname`, `/api/home` (Statistiken der Startseite), `/api/domains/tls` (Abfrage für Caddy), `/impressum`, `/datenschutz` und `/healthz` für Health-Checks. `/metrics` antwortet nur mit dem Token aus [Metriken für Prometheus](#metriken-für-prometheus). Geschützte Dateien liefert MoeShare erst nach Eingabe des Passworts auf der Ansichtsseite aus.
 
 ```bash
 curl -H "Authorization: ms_…" -F "file=@bild.png" https://share.example.com/upload
@@ -1644,6 +1829,7 @@ Die Texte der Oberfläche sind auf Deutsch geschrieben und dienen gleichzeitig a
 | `src/routes` | Seiten und API, nach Bereichen getrennt |
 | `src/services` | Logik für Benutzer, Dateien, Alben, Kurzlinks, Designs, Domains, Statistiken, Meldungen, E-Mail, Einstellungen, Speicher, Sicherungen, Anmeldung und mehr |
 | `src/lib` | Datenbank für SQLite, PostgreSQL und MySQL, S3, ClamAV, Protokoll, Medienverarbeitung, die Importer für andere Uploader und Hilfsfunktionen |
+| `src/extension` | Die [Browser-Erweiterung](#browser-erweiterung), aus der jede Person ihre eigene ZIP-Datei bekommt |
 | `src/assets` | Die Schrift Inter für Wasserzeichen, unter der SIL Open Font License |
 | `src/middleware` | Anmeldung, Sicherheitsregeln, Request-IDs und Fehlerbehandlung |
 | `src/i18n` | Englische Übersetzungen für Oberfläche und Server |

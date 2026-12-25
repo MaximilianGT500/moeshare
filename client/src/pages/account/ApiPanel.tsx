@@ -18,13 +18,14 @@ import PhoneIphoneRounded from '@mui/icons-material/PhoneIphoneRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import LinkOffRounded from '@mui/icons-material/LinkOffRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
+import MenuBookOutlined from '@mui/icons-material/MenuBookOutlined';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import LinearProgress from '@mui/material/LinearProgress';
 import { siTelegram } from 'simple-icons';
-import type { ApiTokenInfo, ExpiryChoice, TelegramAccount } from '../../lib/types';
+import type { ApiTokenInfo, ExpiryChoice, PreferenceChoices, TelegramAccount } from '../../lib/types';
 import { createToken, errorMessage, fetchTelegram, revokeToken, startTelegramLink, unlinkTelegram, updateToken } from '../../lib/api';
 import { formatDate, relativeMs } from '../../lib/format';
 import { TokenDialog, presetSummary, scopeLabel, type TokenDraft } from '../../components/TokenDialog';
@@ -39,6 +40,7 @@ import { useConfirm } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/Toaster';
 import { isCancelled, useSudo } from '../../components/Sudo';
 import { c, ease, fonts, radius } from '../../theme/tokens';
+import { DriveSection, ExtensionSection } from './ConnectSections';
 import { t } from '../../lib/i18n';
 
 const CLIENT_ICONS: Record<ClientKind, ReactNode> = {
@@ -47,6 +49,7 @@ const CLIENT_ICONS: Record<ClientKind, ReactNode> = {
   macos: <LaptopMacRounded />,
   shortcuts: <PhoneIphoneRounded />,
   curl: <TerminalRounded />,
+  terminal: <TerminalRounded />,
 };
 
 const STEPS = [
@@ -236,6 +239,8 @@ export function ApiPanel({
   features,
   telegram,
   maxExpiry,
+  username,
+  choices,
 }: {
   tokens: ApiTokenInfo[];
   reload: () => Promise<void>;
@@ -244,6 +249,8 @@ export function ApiPanel({
   features?: ShareXFeatures;
   telegram?: TelegramAccount;
   maxExpiry: ExpiryChoice;
+  username: string;
+  choices: PreferenceChoices;
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -255,7 +262,7 @@ export function ApiPanel({
 
   const setupClient = async (kind: ClientKind, name: string) => {
     try {
-      const result = await sudo(() => createToken(name));
+      const result = await sudo(() => createToken(name, kind === 'terminal' ? { scopes: ['upload'] } : {}));
       setClient({ kind, token: result.token });
       reload();
     } catch (failure) {
@@ -364,6 +371,8 @@ export function ApiPanel({
         </Box>
       </SettingsSection>
 
+      {choices.extension && <ExtensionSection reload={reload} />}
+
       <SettingsSection
         id="programme"
         title={t('Andere Programme')}
@@ -371,7 +380,7 @@ export function ApiPanel({
           'Fertige Einstellungen für Linux, macOS, iPhone und eigene Skripte. Jedes Programm bekommt dabei ein eigenes Token.'
         )}
       >
-        {CLIENTS.map((item) => (
+        {CLIENTS.filter((item) => item.kind !== 'terminal' || choices.terminal).map((item) => (
           <SettingRow
             key={item.kind}
             icon={CLIENT_ICONS[item.kind]}
@@ -390,6 +399,8 @@ export function ApiPanel({
         ))}
       </SettingsSection>
 
+      {choices.webdav && <DriveSection baseUrl={baseUrl} username={username} reload={reload} />}
+
       {telegram && <TelegramSection initial={telegram} />}
 
       <SettingsSection
@@ -399,9 +410,16 @@ export function ApiPanel({
           'Jedes Programm bekommt am besten ein eigenes Token. So kannst du eins widerrufen, ohne die anderen neu einzurichten.'
         )}
         action={
-          <Button variant="tonal" startIcon={<AddRounded />} onClick={() => setNaming(true)}>
-            {t('Neues Token')}
-          </Button>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            {choices.docs && (
+              <Button component="a" href="/api/docs" startIcon={<MenuBookOutlined />}>
+                {t('Dokumentation')}
+              </Button>
+            )}
+            <Button variant="tonal" startIcon={<AddRounded />} onClick={() => setNaming(true)}>
+              {t('Neues Token')}
+            </Button>
+          </Box>
         }
       >
         <AnimatePresence initial={false}>
@@ -487,6 +505,7 @@ export function ApiPanel({
         token={client?.token ?? null}
         siteTitle={siteTitle}
         baseUrl={baseUrl}
+        username={username}
         onClose={() => setClient(null)}
       />
     </Stack>

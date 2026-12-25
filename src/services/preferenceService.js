@@ -3,6 +3,7 @@
 const db = require('../lib/db');
 const { badRequest } = require('../lib/errors');
 const { STYLES } = require('../lib/slugs');
+const { MAX_PHRASES, cleanPhrase } = require('../lib/memes');
 const { EXPIRY_CHOICES } = require('../lib/expiry');
 const settings = require('./settingsService');
 const domains = require('./domainService');
@@ -21,8 +22,9 @@ const NOTIFY_KEYS = [
   'quota',
   'expiring',
   'retention',
+  'albums',
 ];
-const DEFAULTS = { language: null, urlStyle: null, domain: null, expiry: null, optimize: null, camera: false };
+const DEFAULTS = { language: null, urlStyle: null, domain: null, expiry: null, optimize: null, camera: false, private: false, phrases: [] };
 const NOTIFY_DEFAULTS = {
   security: true,
   reports: true,
@@ -36,6 +38,7 @@ const NOTIFY_DEFAULTS = {
   quota: true,
   expiring: false,
   retention: true,
+  albums: true,
 };
 
 function parse(raw) {
@@ -63,6 +66,8 @@ function cleanNotify(stored) {
   return Object.fromEntries(NOTIFY_KEYS.map((key) => [key, typeof input[key] === 'boolean' ? input[key] : NOTIFY_DEFAULTS[key]]));
 }
 
+const cleanPhrases = (value) => (Array.isArray(value) ? [...new Set(value.map(cleanPhrase).filter(Boolean))].slice(0, MAX_PHRASES) : []);
+
 function clean(stored, username) {
   const preferences = { ...DEFAULTS };
   if (LANGUAGES.includes(stored.language)) preferences.language = stored.language;
@@ -71,6 +76,8 @@ function clean(stored, username) {
   if (EXPIRY_CHOICES.includes(stored.expiry)) preferences.expiry = stored.expiry;
   if (typeof stored.optimize === 'boolean') preferences.optimize = stored.optimize;
   if (typeof stored.camera === 'boolean') preferences.camera = stored.camera;
+  if (typeof stored.private === 'boolean') preferences.private = stored.private;
+  preferences.phrases = cleanPhrases(stored.phrases);
   preferences.notify = cleanNotify(stored.notify);
   return preferences;
 }
@@ -105,7 +112,15 @@ function validate(patch, username) {
   check('expiry', (value) => EXPIRY_CHOICES.includes(value), 'Ungültige Ablaufzeit.');
   check('optimize', (value) => typeof value === 'boolean', 'Erwartet wird an oder aus.');
   check('camera', (value) => typeof value === 'boolean', 'Erwartet wird an oder aus.');
+  check('private', (value) => typeof value === 'boolean', 'Erwartet wird an oder aus.');
+  if ('phrases' in patch) {
+    if (patch.phrases !== null && !Array.isArray(patch.phrases)) throw badRequest('Erwartet wird eine Liste.', { field: 'phrases' });
+    if (Array.isArray(patch.phrases) && patch.phrases.length > MAX_PHRASES)
+      throw badRequest(`Höchstens ${MAX_PHRASES} eigene Sprüche.`, { field: 'phrases' });
+    next.phrases = cleanPhrases(patch.phrases || []);
+  }
   if (next.camera === null) next.camera = false;
+  if (next.private === null) next.private = false;
   if ('notify' in patch) {
     const notify = patch.notify;
     if (!notify || typeof notify !== 'object' || Array.isArray(notify)) throw badRequest('Ungültige Anfrage.', { field: 'notify' });

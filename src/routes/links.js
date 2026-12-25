@@ -18,7 +18,8 @@ const { escapeHtml } = require('../lib/format');
 const { translate } = require('../lib/i18n');
 
 const router = express.Router();
-const signedIn = requireApi();
+const readable = requireApi({ scope: 'read' });
+const linking = requireApi({ scope: 'links' });
 
 const MISSING = 'Diesen Kurzlink gibt es nicht (mehr).';
 const EXPIRED = 'Dieser Kurzlink ist abgelaufen.';
@@ -80,6 +81,50 @@ function interstitial(req, res, row, access) {
   });
 }
 
+function cardPage(req, res, row, card) {
+  const destination = links.destinationFor(row, req);
+  const host = hostOf(destination.url);
+  const title = card.title || row.title || host;
+  const meta = (key, value) => `<meta ${key} content="${escapeHtml(value)}" />`;
+  const head = [
+    '<meta name="robots" content="noindex" />',
+    meta('property="og:type"', 'website'),
+    meta('property="og:site_name"', translate(settings.get('site.language'), 'Weiter zu {host}', { host })),
+    meta('property="og:title"', title),
+    meta('name="twitter:title"', title),
+    meta('property="og:url"', links.urlsFor(row).short),
+    card.description && meta('property="og:description"', card.description),
+    card.description && meta('name="twitter:description"', card.description),
+    card.image && meta('property="og:image"', card.image.url),
+    card.image && card.image.width && meta('property="og:image:width"', card.image.width),
+    card.image && card.image.height && meta('property="og:image:height"', card.image.height),
+    meta('name="twitter:card"', card.image ? 'summary_large_image' : 'summary'),
+    meta('name="theme-color"', settings.get('site.uiColor')),
+  ].filter(Boolean);
+  res.set('Referrer-Policy', 'no-referrer');
+  res.vary('User-Agent');
+  res.vary('Accept-Language');
+  return renderPage(res, {
+    page: 'view',
+    title,
+    titleRaw: true,
+    head: head.join('\n'),
+    data: {
+      interstitial: {
+        code: row.code,
+        url: destination.url,
+        host,
+        secure: /^https:/i.test(destination.url),
+        via: destination.via,
+        next: `/s/${displayPath(row.code)}?go=1`,
+        brokenSince: null,
+        checkedAt: null,
+        owner: false,
+      },
+    },
+  });
+}
+
 router.get('/s/:code', async (req, res) => {
   const peek = req.params.code.length > 1 && req.params.code.endsWith('+');
   const code = peek ? req.params.code.slice(0, -1) : req.params.code;
@@ -109,8 +154,10 @@ router.get('/s/:code', async (req, res) => {
       },
     });
   }
-  if ((peek || links.interstitialFor(row)) && req.query.go !== '1') return interstitial(req, res, row, access);
   const crawler = isCrawler(req.get('user-agent'));
+  const card = crawler && !peek ? await links.publicCard(row) : null;
+  if (card) return cardPage(req, res, row, card);
+  if ((peek || links.interstitialFor(row)) && req.query.go !== '1') return interstitial(req, res, row, access);
   if (!crawler && !access.owner && !(await links.click(row))) return renderMessage(res, 410, USED, { title: 'Nicht mehr verfügbar' });
   if (!access.owner) stats.track(req, 'l', row.id, 'views');
   res.set('Referrer-Policy', 'no-referrer');
@@ -132,7 +179,7 @@ router.post('/s/:code/unlock', sameOriginOnly, unlockLimiter, async (req, res) =
   res.json({ ok: true });
 });
 
-router.get('/api/links', signedIn, async (req, res) => {
+router.get('/api/links', readable, async (req, res) => {
   res.json(
     await links.list(req.user.id, {
       page: req.query.page,
@@ -143,25 +190,25 @@ router.get('/api/links', signedIn, async (req, res) => {
   );
 });
 
-router.post('/api/links/:id/check', signedIn, async (req, res) => {
+router.post('/api/links/:id/check', linking, async (req, res) => {
   res.json({ link: await links.checkNow(req.user.id, req.params.id) });
 });
 
-router.post('/api/links', signedIn, async (req, res) => {
+router.post('/api/links', linking, async (req, res) => {
   if (!settings.get('links.enabled')) throw notFound('Der Link-Kürzer ist auf diesem Server abgeschaltet.');
   res.json(await links.create(req.user, req.body.url, req.body));
 });
 
-router.patch('/api/links/:id', signedIn, async (req, res) => {
+router.patch('/api/links/:id', linking, async (req, res) => {
   res.json({ link: await links.update(req.user.id, req.params.id, req.body) });
 });
 
-router.get('/api/links/:id/stats', signedIn, async (req, res) => {
+router.get('/api/links/:id/stats', readable, async (req, res) => {
   const link = await links.owned(req.user.id, req.params.id);
   res.json(await stats.series('l', link.id, { days: req.query.days }));
 });
 
-router.delete('/api/links/:id', signedIn, async (req, res) => {
+router.delete('/api/links/:id', linking, async (req, res) => {
   await links.remove(req.user.id, req.params.id);
   res.json({ ok: true });
 });

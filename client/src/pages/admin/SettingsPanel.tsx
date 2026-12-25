@@ -33,9 +33,12 @@ import AppsRounded from '@mui/icons-material/AppsRounded';
 import PaletteOutlined from '@mui/icons-material/PaletteOutlined';
 import PhotoSizeSelectLargeRounded from '@mui/icons-material/PhotoSizeSelectLargeRounded';
 import CoronavirusOutlined from '@mui/icons-material/CoronavirusOutlined';
+import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined';
 import MoveDownRounded from '@mui/icons-material/MoveDownRounded';
 import type { AdminBoot, BackupInfo, ExpiryChoice, SettingsPayload, SettingValue, SiteLink, StorageInfo, UrlStyle } from '../../lib/types';
-import { EXPIRY_CHOICES, URL_STYLES, expiryLabel, urlStyleExample, urlStyleLabel } from '../../components/ShareOptions';
+import { EXPIRY_CHOICES, LINK_STYLES, URL_STYLES, UrlStyleSelect, expiryLabel } from '../../components/ShareOptions';
+import { PhrasesEditor } from '../../components/PhrasesEditor';
+import { AiModelField, AiServicePicker, GuestAccountField, OcrTools } from './AssistTools';
 import { StorageTools } from './StorageTools';
 import { BackupTools } from './BackupTools';
 import { LinkListEditor } from '../../components/LinkListEditor';
@@ -67,6 +70,7 @@ type SectionKey =
   | 'allgemein'
   | 'uploads'
   | 'bilder'
+  | 'ki'
   | 'funktionen'
   | 'virenscan'
   | 'import'
@@ -82,8 +86,9 @@ type SectionKey =
 
 const SECTIONS: Array<{ key: SectionKey; label: string; icon: ReactNode; prefixes: string[] }> = [
   { key: 'allgemein', label: t('Allgemein'), icon: <TuneRounded />, prefixes: ['site.', 'push.'] },
-  { key: 'uploads', label: t('Uploads'), icon: <CloudUploadRounded />, prefixes: ['uploads.', 'hotlink.', 'retention.'] },
-  { key: 'bilder', label: t('Bilder'), icon: <PhotoSizeSelectLargeRounded />, prefixes: ['images.'] },
+  { key: 'uploads', label: t('Uploads'), icon: <CloudUploadRounded />, prefixes: ['uploads.', 'hotlink.', 'retention.', 'guests.'] },
+  { key: 'bilder', label: t('Bilder'), icon: <PhotoSizeSelectLargeRounded />, prefixes: ['images.', 'ocr.'] },
+  { key: 'ki', label: t('KI-Helfer'), icon: <AutoAwesomeOutlined />, prefixes: ['ai.'] },
   {
     key: 'funktionen',
     label: t('Funktionen'),
@@ -104,6 +109,7 @@ const SECTIONS: Array<{ key: SectionKey; label: string; icon: ReactNode; prefixe
       'frames.',
       'autoShare.',
       'telegram.',
+      'api.',
     ],
   },
   { key: 'virenscan', label: t('Virenscan'), icon: <CoronavirusOutlined />, prefixes: ['clamav.'] },
@@ -125,6 +131,7 @@ const SECTIONS: Array<{ key: SectionKey; label: string; icon: ReactNode; prefixe
       'auth.passwordLogin',
       'auth.loginLink',
       'auth.emailLinks',
+      'auth.breachCheck',
     ],
   },
   {
@@ -219,21 +226,6 @@ const PROVIDERS: Array<{ key: ProviderKey; label: string; steps: string; console
 ];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-const LINK_STYLES = URL_STYLES.filter((style) => style !== 'original');
-
-const styleOptions = (styles: UrlStyle[]) =>
-  styles.map((style) => ({
-    value: style,
-    label: (
-      <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, width: '100%', minWidth: 0 }}>
-        <span>{urlStyleLabel(style)}</span>
-        <Box component="span" sx={{ ml: 'auto', color: 'text.secondary', fontFamily: fonts.mono, fontSize: '0.8125rem' }}>
-          {urlStyleExample(style)}
-        </Box>
-      </Box>
-    ),
-  }));
 
 const expiryOptions = (unlimited?: string) =>
   EXPIRY_CHOICES.map((choice: ExpiryChoice) => ({
@@ -458,6 +450,21 @@ export function SettingsPanel({
           </MenuItem>
         ))}
       </TextField>
+    </SettingRow>
+  );
+
+  const styleSelect = (key: string, label: string, description: ReactNode, styles: UrlStyle[]) => (
+    <SettingRow label={label} description={errors[key] || description} htmlFor={`setting-${key}`} stacked>
+      <UrlStyleSelect
+        id={`setting-${key}`}
+        label=""
+        value={v<string>(key) as UrlStyle}
+        styles={styles}
+        onChange={(style) => style && set(key, style)}
+        error={Boolean(errors[key])}
+        examples
+        hint
+      />
     </SettingRow>
   );
 
@@ -771,7 +778,7 @@ export function SettingsPanel({
           {text('site.title', t('Name'), t('Erscheint im Browser-Tab, auf der Anmeldeseite und in Link-Vorschauen.'))}
           {text(
             'site.baseUrl',
-            'Basis-URL',
+            t('Basis-URL'),
             t(
               'Die öffentliche Adresse, unter der {name} erreichbar ist. Daraus entstehen alle Links, und Passkeys sind an diese Domain gebunden.',
               { name: siteName() }
@@ -920,7 +927,25 @@ export function SettingsPanel({
           title={t('Adressen und Ablauf')}
           description={t('Voreinstellungen für alle. Jeder kann sie im Konto für sich ändern und beim Hochladen anpassen.')}
         >
-          {select('uploads.urlStyle', t('Adressstil'), t('Wie neue Links aussehen.'), styleOptions(URL_STYLES))}
+          {styleSelect('uploads.urlStyle', t('Adressstil'), t('Wie neue Links aussehen.'), URL_STYLES)}
+          <SettingRow
+            label={t('Sprüche für den Stil „Eigene Sprüche“')}
+            description={t(
+              'Gilt für alle, die im Konto keine eigenen eingetragen haben. {name} setzt Zufälliges für die Platzhalter ein.',
+              {
+                name: siteName(),
+              }
+            )}
+            htmlFor="setting-uploads.phrases"
+            stacked
+          >
+            <PhrasesEditor
+              id="setting-uploads.phrases"
+              value={(v<string[]>('uploads.phrases') || []) as string[]}
+              onChange={(next) => set('uploads.phrases', next)}
+              error={errors['uploads.phrases']}
+            />
+          </SettingRow>
           {select(
             'uploads.defaultExpiry',
             t('Automatisch löschen nach'),
@@ -993,6 +1018,77 @@ export function SettingsPanel({
             t(
               'Im Dashboard erscheint ein QR-Code. Wer ihn mit dem Handy scannt, lädt ohne Anmeldung Fotos und Dateien ins eigene Konto, bis zu 15 Minuten lang.'
             )
+          )}
+        </SettingsSection>
+        <SettingsSection
+          title={t('Netzlaufwerk, Terminal und Browser')}
+          description={t('Weitere Wege zu den eigenen Dateien. Alle melden sich mit einem Token aus dem Konto an.')}
+        >
+          {toggle(
+            'uploads.webdav',
+            t('Netzlaufwerk (WebDAV)'),
+            t('Windows, macOS, Linux und Apps wie rclone binden die eigenen Dateien und Alben unter /dav als Laufwerk ein.')
+          )}
+          {toggle(
+            'uploads.terminal',
+            t('Hochladen aus dem Terminal'),
+            t('curl -T datei {url}/up/ schickt eine Datei ab und antwortet mit dem Link.', { url: String(v<string>('site.baseUrl') || '') })
+          )}
+          {toggle(
+            'uploads.extension',
+            t('Browser-Erweiterung'),
+            t('Jeder kann unter Konto eine fertig eingerichtete Erweiterung für Chrome, Edge und Firefox herunterladen.')
+          )}
+        </SettingsSection>
+        <SettingsSection
+          title={t('Private Dateien und Freigabelinks')}
+          description={t(
+            'Private Dateien sieht nur, wer sie hochgeladen hat. Mit Freigabelinks öffnet man sie für einzelne Leute, auch mit Ablauf und Passwort.'
+          )}
+        >
+          {toggle(
+            'uploads.shareLinks',
+            t('Freigabelinks erlauben'),
+            t('Ausgeschaltet führen bestehende Freigabelinks ins Leere, private Dateien bleiben privat.')
+          )}
+        </SettingsSection>
+        <SettingsSection
+          title={t('Hochladen ohne Konto')}
+          description={t(
+            'Auf der Startseite und unter /gast lädt dann jeder hoch, ohne sich anzumelden. Schalte das nur ein, wenn du die Meldungen im Blick hast.'
+          )}
+        >
+          {toggle('guests.enabled', t('Für alle erlauben'), t('Wer hochlädt, bekommt den Link und eine Adresse zum Löschen.'))}
+          <GuestAccountField
+            value={(v<string>('guests.account') ?? '') as string}
+            onChange={(name) => set('guests.account', name)}
+            error={errors['guests.account']}
+          />
+          {choice('guests.types', t('Erlaubte Dateien'), t('Gesperrte Dateitypen bleiben immer gesperrt.'), [
+            { value: 'images', label: t('Nur Bilder') },
+            { value: 'media', label: t('Bilder, Videos und Audio') },
+            { value: 'any', label: t('Alles') },
+          ])}
+          <SettingRow label={t('Größte erlaubte Datei')} stacked>
+            <BytesField
+              label={t('Dateigröße')}
+              value={v<number | null>('guests.maxFileBytes')}
+              onChange={(value) => set('guests.maxFileBytes', value)}
+              error={!!errors['guests.maxFileBytes']}
+              helperText={errors['guests.maxFileBytes']}
+            />
+          </SettingRow>
+          {select(
+            'guests.expiry',
+            t('Löschen nach'),
+            t('Dateien ohne Konto verschwinden nach dieser Zeit immer.'),
+            expiryOptions().filter((option) => option.value !== 'never')
+          )}
+          {number(
+            'guests.perDay',
+            t('Uploads am Tag'),
+            t('Pro Internetanschluss. Gemerkt wird nur ein Kürzel, das täglich wechselt, keine IP-Adresse.'),
+            { min: 1, max: 1000, unit: t('Dateien') }
           )}
         </SettingsSection>
         <SettingsSection
@@ -1177,6 +1273,25 @@ export function SettingsPanel({
             t('Original aufheben'),
             t('Das unveränderte Bild bleibt als ältere Fassung erhalten. Braucht eingeschaltete Versionen unter Uploads.')
           )}
+          {toggle(
+            'images.convertHeic',
+            t('iPhone-Fotos umwandeln'),
+            t('HEIC zeigen viele Browser nicht an. Neue Fotos in diesem Format werden beim Hochladen zu JPEG.')
+          )}
+        </SettingsSection>
+        <SettingsSection
+          title={t('Text in Bildern')}
+          description={t(
+            'Liest Text aus Bildschirmfotos, Memes und eingescannten Seiten. Er lässt sich danach suchen, markieren und kopieren. Alles passiert auf diesem Server.'
+          )}
+        >
+          {toggle('ocr.enabled', t('Text erkennen'), t('Läuft im Hintergrund, auch für Bilder, die schon da sind.'))}
+          <OcrTools
+            languages={(v<string[]>('ocr.languages') || []) as string[]}
+            onLanguages={(next) => set('ocr.languages', next)}
+            error={errors['ocr.languages']}
+            unsaved={changedKeys.some((name) => name.startsWith('ocr.'))}
+          />
         </SettingsSection>
         <SettingsSection
           title={t('Bildgrößen über die Adresse')}
@@ -1210,6 +1325,96 @@ export function SettingsPanel({
             t('Wasserzeichen erlauben'),
             t('Jeder kann unter Gestalten einen Text oder ein Logo festlegen, das in neue Bilder geschrieben wird.')
           )}
+        </SettingsSection>
+      </Stack>
+    ),
+
+    ki: (
+      <Stack spacing={4}>
+        <SettingsSection
+          title={t('KI-Helfer')}
+          description={t(
+            'Schlägt Titel, Alternativtexte und Tags vor und schreibt mit, was in Videos und Aufnahmen gesagt wird. Du bestimmst den Dienst: mit Ollama auf deinem eigenen Rechner oder jeden Anbieter mit OpenAI-kompatibler Adresse.'
+          )}
+        >
+          {toggle('ai.enabled', t('KI-Helfer einschalten'), t('Ohne diesen Schalter verlässt nichts den Server.'))}
+          <SettingRow
+            label={t('Adresse des Dienstes')}
+            description={t('Endet meist auf /v1. Läuft {name} in Docker, erreichst du den Rechner darunter als host.docker.internal.', {
+              name: siteName(),
+            })}
+            htmlFor="setting-ai.baseUrl"
+            stacked
+          >
+            <Box>
+              <TextField
+                id="setting-ai.baseUrl"
+                size="small"
+                fullWidth
+                value={(v<string>('ai.baseUrl') ?? '') as string}
+                onChange={(event) => set('ai.baseUrl', event.target.value)}
+                placeholder="http://127.0.0.1:11434/v1"
+                error={!!errors['ai.baseUrl']}
+                helperText={errors['ai.baseUrl']}
+                slotProps={{ htmlInput: { spellCheck: false, style: { fontFamily: fonts.mono } } }}
+              />
+              <AiServicePicker value={String(v<string>('ai.baseUrl') || '')} onChange={(url) => set('ai.baseUrl', url)} />
+            </Box>
+          </SettingRow>
+          {secret('ai.apiKey', t('API-Schlüssel'), t('Ollama und LM Studio brauchen keinen.'))}
+          <Box sx={{ px: { xs: 2, sm: 3 }, py: 2 }}>
+            <Alert severity="info">
+              {t(
+                'Bei einem Dienst im Internet gehen verkleinerte Bilder und Tonspuren an dessen Betreiber. Verschlüsselte Dateien bleiben immer außen vor.'
+              )}
+            </Alert>
+          </Box>
+        </SettingsSection>
+        <SettingsSection
+          title={t('Bilder beschreiben')}
+          description={t('Der Vorschlag erscheint beim Bearbeiten einer Datei. Gespeichert wird erst, was du übernimmst.')}
+        >
+          <AiModelField
+            label={t('Modell')}
+            description={t('Es muss Bilder verstehen. In Ollama sind das zum Beispiel qwen3-vl und gemma4.')}
+            value={(v<string>('ai.visionModel') ?? '') as string}
+            onChange={(model) => set('ai.visionModel', model)}
+            error={errors['ai.visionModel']}
+            placeholder="qwen3-vl:4b"
+            baseUrl={String(v<string>('ai.baseUrl') || '')}
+            apiKey={secrets['ai.apiKey']}
+            newService={v<string>('ai.baseUrl') !== saved['ai.baseUrl']}
+          />
+          {toggle(
+            'ai.autoDescribe',
+            t('Alternativtexte automatisch eintragen'),
+            t('Neue Bilder und Videos ohne Alternativtext bekommen gleich einen. Er lässt sich jederzeit ändern.')
+          )}
+        </SettingsSection>
+        <SettingsSection
+          title={t('Mitschriften')}
+          description={t('Aus gesprochenem Text werden Untertitel und eine durchsuchbare Mitschrift. Braucht FFmpeg auf dem Server.')}
+        >
+          {text(
+            'ai.speechUrl',
+            t('Eigene Adresse für Sprache'),
+            t('Leer: dieselbe wie oben. Ollama kann keine Sprache, dafür passt zum Beispiel ein Server mit faster-whisper.'),
+            {
+              mono: true,
+              placeholder: 'http://127.0.0.1:8000/v1',
+            }
+          )}
+          <AiModelField
+            label={t('Sprachmodell')}
+            description={t('Zum Beispiel whisper-1 oder Systran/faster-whisper-small.')}
+            value={(v<string>('ai.speechModel') ?? '') as string}
+            onChange={(model) => set('ai.speechModel', model)}
+            error={errors['ai.speechModel']}
+            placeholder="whisper-1"
+            baseUrl={String(v<string>('ai.speechUrl') || v<string>('ai.baseUrl') || '')}
+            apiKey={secrets['ai.apiKey']}
+            newService={v<string>('ai.speechUrl') !== saved['ai.speechUrl'] || v<string>('ai.baseUrl') !== saved['ai.baseUrl']}
+          />
         </SettingsSection>
       </Stack>
     ),
@@ -1295,7 +1500,7 @@ export function SettingsPanel({
       <Stack spacing={4}>
         <SettingsSection title={t('Kurzlinks')} description={t('Lange Adressen kürzen, im Dashboard oder mit ShareX.')}>
           {toggle('links.enabled', t('Link-Kürzer'), t('Angemeldete können Kurzlinks anlegen. Sie leiten über /s/… zum Ziel weiter.'))}
-          {select('links.urlStyle', t('Adressstil für Kurzlinks'), t('Wie neue Kurzlinks aussehen.'), styleOptions(LINK_STYLES))}
+          {styleSelect('links.urlStyle', t('Adressstil für Kurzlinks'), t('Wie neue Kurzlinks aussehen.'), LINK_STYLES)}
           {toggle(
             'links.check',
             t('Ziele regelmäßig prüfen'),
@@ -1346,6 +1551,25 @@ export function SettingsPanel({
         <SettingsSection title={t('Alben')}>
           {toggle('albums.enabled', t('Alben'), t('Dateien in Alben sammeln und gemeinsam über einen Link teilen.'))}
           {toggle('zip.enabled', t('ZIP-Download'), t('Alben und ausgewählte Dateien lassen sich als ZIP-Archiv herunterladen.'))}
+          {toggle(
+            'albums.subscriptions',
+            t('Alben abonnieren'),
+            t(
+              'Wer ein Album sehen darf, bekommt auf Wunsch Bescheid, wenn neue Dateien dazukommen: mit Konto über die Glocke, sonst per E-Mail.'
+            )
+          )}
+        </SettingsSection>
+        <SettingsSection title={t('Für Entwickler')}>
+          {choice(
+            'api.docs',
+            t('Beschreibung der API'),
+            t('Unter /api/docs steht, wie eigene Programme Dateien, Alben und Kurzlinks verwalten, mit Beispielen zum Kopieren.'),
+            [
+              { value: 'users', label: t('Für Angemeldete') },
+              { value: 'public', label: t('Für alle') },
+              { value: 'off', label: t('Aus') },
+            ]
+          )}
         </SettingsSection>
         <SettingsSection
           title={t('Papierkorb')}
@@ -1755,6 +1979,13 @@ export function SettingsPanel({
             max: 64,
             unit: t('Zeichen'),
           })}
+          {toggle(
+            'auth.breachCheck',
+            t('Passwörter aus Datenlecks ablehnen'),
+            t(
+              'Fragt bei neuen Passwörtern Have I Been Pwned. Übertragen werden nur die ersten fünf Zeichen einer Prüfsumme, nie das Passwort.'
+            )
+          )}
           {number(
             'auth.sessionDays',
             t('Angemeldet bleiben'),

@@ -9,7 +9,10 @@ import type { FileType, ViewBoot, ViewDesign, ViewFile, ViewUrls } from '../../l
 import { linkWithKey } from '../../lib/sealed';
 import { t } from '../../lib/i18n';
 import { useThemeSeed } from '../../app/mount';
+import { fetchPublicText } from '../../lib/api';
 import { LockedScreen } from '../../components/LockedScreen';
+import { MediaBridgeProvider } from '../../components/mediaBridge';
+import { useRecognized } from '../../components/RecognizedPanel';
 import { InterstitialScreen } from '../../components/InterstitialScreen';
 import { waveformKeyframes } from '../../components/Waveform';
 import { ImageZoom, labelOf, useSchemeSync, type UnsealedView, type ViewModel } from './parts';
@@ -20,7 +23,11 @@ export function ViewPage() {
   const boot = readBoot<ViewBoot>();
   if (boot.locked) return <LockedScreen site={boot.site} locked={boot.locked} />;
   if (boot.interstitial) return <InterstitialScreen site={boot.site} info={boot.interstitial} />;
-  return <DesignedView boot={boot} />;
+  return (
+    <MediaBridgeProvider>
+      <DesignedView boot={boot} />
+    </MediaBridgeProvider>
+  );
 }
 
 const TEXT_NAME =
@@ -131,6 +138,7 @@ function DesignedView({ boot }: { boot: ViewBoot }) {
   const setSeed = useThemeSeed();
   const syncScheme = useSchemeSync();
   const [unsealed, setUnsealed] = useState<UnsealedView | null>(null);
+  const [textOpen, setTextOpen] = useState(false);
   const sample = useMemo(() => (boot.sample ? sampleView(boot.sampleUser || boot.site.title) : null), [boot]);
   const baseFile = sample ? sample.file : boot.file;
   const baseUrls = sample ? sample.urls : boot.urls;
@@ -177,6 +185,8 @@ function DesignedView({ boot }: { boot: ViewBoot }) {
   }, [preview]);
 
   const tools = useMemo(() => toolsFor(design, preview), [design, preview]);
+  const readable = Boolean(file.recognized) && !file.sealed && design.show.text !== false;
+  const recognized = useRecognized(textOpen && readable ? () => fetchPublicText(file.slug) : null);
   const model: ViewModel = {
     site: boot.site,
     file,
@@ -186,6 +196,9 @@ function DesignedView({ boot }: { boot: ViewBoot }) {
     boot,
     downloadName: unsealed ? unsealed.meta.name : undefined,
     onUnseal: baseFile.sealed && !unsealed && !preview && !sample ? setUnsealed : undefined,
+    recognized: readable
+      ? { open: textOpen, toggle: () => setTextOpen((current) => !current), text: recognized.text, error: recognized.error }
+      : undefined,
   };
   const Layout = LAYOUTS[design.layout] || LAYOUTS.standard;
 
@@ -210,7 +223,7 @@ function DesignedView({ boot }: { boot: ViewBoot }) {
       </Box>
       <AnimatePresence>
         {zoom && file.type === 'image' && (
-          <ImageZoom src={urls.direct} origin={zoom} width={file.width} height={file.height} onClose={() => setZoom(null)} />
+          <ImageZoom src={urls.raw} origin={zoom} width={file.width} height={file.height} onClose={() => setZoom(null)} />
         )}
       </AnimatePresence>
     </DesignProvider>

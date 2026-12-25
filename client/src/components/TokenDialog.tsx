@@ -17,16 +17,17 @@ import PhotoAlbumOutlined from '@mui/icons-material/PhotoAlbumOutlined';
 import type { Album, ApiTokenInfo, ExpiryChoice, TokenPreset, TokenScope, UrlStyle } from '../lib/types';
 import { listAlbums } from '../lib/api';
 import { t } from '../lib/i18n';
-import { ExpirySelect, UrlStyleSelect, expiryLabel, urlStyleLabel } from './ShareOptions';
+import { ExpirySelect, UrlStyleSelect, expiryAfter, urlStyleLabel } from './ShareOptions';
 import { GrowTransition } from './transitions';
 import { c, radius } from '../theme/tokens';
 
-export const TOKEN_SCOPES: TokenScope[] = ['upload', 'links', 'read', 'delete'];
+export const TOKEN_SCOPES: TokenScope[] = ['upload', 'links', 'read', 'edit', 'delete'];
 
 const SCOPE_INFO: Record<TokenScope, { label: () => string; description: () => string }> = {
   upload: { label: () => t('Hochladen'), description: () => t('Dateien, Texte und neue Fassungen') },
   links: { label: () => t('Links kürzen'), description: () => t('Kurzlinks über die API anlegen') },
-  read: { label: () => t('Dateiliste lesen'), description: () => t('Die Namen deiner Dateien abrufen, etwa für Skripte') },
+  read: { label: () => t('Lesen'), description: () => t('Dateien, Alben und Kurzlinks auflisten und herunterladen') },
+  edit: { label: () => t('Bearbeiten'), description: () => t('Titel, Tags und Alben ändern, Freigabelinks anlegen') },
   delete: { label: () => t('Löschen'), description: () => t('Dateien über die API löschen oder in den Papierkorb legen') },
 };
 
@@ -48,7 +49,7 @@ export function presetSummary(preset: TokenPreset | null, albums: Album[] = []) 
     );
   if (preset.expires)
     parts.push(
-      preset.expires === 'never' ? t('läuft nie ab') : t('löschen nach {time}', { time: expiryLabel(preset.expires as ExpiryChoice) })
+      preset.expires === 'never' ? t('läuft nie ab') : t('löschen nach {time}', { time: expiryAfter(preset.expires as ExpiryChoice) })
     );
   if (preset.urlStyle) parts.push(urlStyleLabel(preset.urlStyle as UrlStyle));
   if (preset.warning) parts.push(preset.warning === true ? t('mit Inhaltswarnung') : t('Warnung „{text}“', { text: preset.warning }));
@@ -235,7 +236,7 @@ export function TokenDialog({
                   includeDefault={t('Wie im Konto eingestellt')}
                   disabled={busy}
                 />
-                <UrlStyleSelect value={style} onChange={setStyle} includeDefault={t('Wie im Konto eingestellt')} />
+                <UrlStyleSelect value={style} onChange={setStyle} includeDefault={t('Wie im Konto eingestellt')} examples />
               </Box>
               <FormControlLabel
                 sx={{ mt: 1.5 }}

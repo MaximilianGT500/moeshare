@@ -22,10 +22,11 @@ import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import HistoryRounded from '@mui/icons-material/HistoryRounded';
 import FileCopyOutlined from '@mui/icons-material/FileCopyOutlined';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
+import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
 import type { FileItem } from '../../lib/types';
 import { t, tn } from '../../lib/i18n';
 import { syntaxLabel } from '../../lib/syntax';
-import { extensionOf, formatBytes, formatDateTime, formatNumber, relativeFromServer, relativeMs } from '../../lib/format';
+import { extensionOf, formatBytes, formatDateTime, formatNumber, playTime, relativeFromServer, relativeMs } from '../../lib/format';
 import { meaningfulColor, mix } from '../../lib/color';
 import { CopyIconButton } from '../../components/CopyButton';
 import { fileIcon } from '../../components/FileIcons';
@@ -152,7 +153,9 @@ function AudioArt({ file, compact }: { file: FileItem; compact: boolean }) {
   const meta = file.audio || null;
   const cover = meta && meta.cover ? file.urls.preview : null;
   const heading = meta && meta.title ? meta.title : extensionOf(file.filename).toUpperCase() || t('Audio');
-  const detail = [meta && meta.artist ? meta.artist : '', formatBytes(file.sizeBytes)].filter(Boolean).join(' · ');
+  const detail = [meta && meta.artist ? meta.artist : '', file.durationMs ? playTime(file.durationMs / 1000) : formatBytes(file.sizeBytes)]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <Box
       sx={{
@@ -333,6 +336,7 @@ function StatusBadges({ file, compact, onMedia }: { file: FileItem; compact: boo
       : null,
     file.starred ? { key: 'starred', icon: <StarRounded />, label: t('Favorit') } : null,
     file.listed && !compact ? { key: 'listed', icon: <AccountBoxOutlined />, label: t('Im Profil sichtbar') } : null,
+    file.private ? { key: 'private', icon: <VisibilityOffOutlined />, label: t('Privat, nur für dich und über Freigabelinks') } : null,
     file.password ? { key: 'lock', icon: <LockRounded />, label: t('Mit Passwort geschützt') } : null,
     file.maxViews ? { key: 'once', icon: <LooksOneRounded />, label: t('Nur einmal abrufbar') } : null,
     file.expiresAt
@@ -490,6 +494,13 @@ function MediaTileImpl({ file, selected, selecting, hidden, fresh, compact, onOp
     else onOpen(file, frameRef.current);
   };
 
+  const mark = file.isGif
+    ? 'GIF'
+    : visual && file.projection === 'equirect'
+      ? '360°'
+      : file.type === 'video' && file.durationMs
+        ? playTime(file.durationMs / 1000)
+        : '';
   const name = displayName(file);
   const meta = (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, opacity: 0.88 }}>
@@ -614,7 +625,7 @@ function MediaTileImpl({ file, selected, selecting, hidden, fresh, compact, onOp
         </Box>
       )}
 
-      {file.isGif && !veiled && (
+      {mark && !veiled && (
         <Box
           aria-hidden
           sx={{
@@ -630,7 +641,7 @@ function MediaTileImpl({ file, selected, selecting, hidden, fresh, compact, onOp
             ...glass,
           }}
         >
-          GIF
+          {mark}
         </Box>
       )}
 

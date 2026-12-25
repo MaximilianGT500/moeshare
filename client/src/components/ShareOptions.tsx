@@ -3,19 +3,27 @@ import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import IconButton from '@mui/material/IconButton';
+import InputAdornment from '@mui/material/InputAdornment';
+import ListSubheader from '@mui/material/ListSubheader';
 import MenuItem from '@mui/material/MenuItem';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import CasinoOutlined from '@mui/icons-material/CasinoOutlined';
 import TimerOutlined from '@mui/icons-material/TimerOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
+import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
-import type { ExpiryChoice, TagCount, UrlStyle } from '../lib/types';
+import type { ExpiryChoice, FunStyle, TagCount, UrlStyle } from '../lib/types';
+import { fetchStyleExamples } from '../lib/api';
 import { t } from '../lib/i18n';
 import { formatDateTime, formatNumber, relativeMs } from '../lib/format';
 import { PasswordField } from './PasswordField';
+import { StyleExamples } from './StyleExamples';
 import { c, fonts, radius } from '../theme/tokens';
 
 export const EXPIRY_CHOICES: ExpiryChoice[] = ['never', '10m', '1h', '6h', '1d', '3d', '7d', '30d', '90d', '365d'];
@@ -48,9 +56,22 @@ const EXPIRY_LABELS: Record<ExpiryChoice, string> = {
 
 export const expiryLabel = (choice: ExpiryChoice) => EXPIRY_LABELS[choice] || choice;
 
+const EXPIRY_AFTER: Partial<Record<ExpiryChoice, string>> = {
+  '3d': t('3 Tagen'),
+  '7d': t('7 Tagen'),
+  '30d': t('30 Tagen'),
+  '90d': t('90 Tagen'),
+};
+
+export const expiryAfter = (choice: ExpiryChoice) => EXPIRY_AFTER[choice] || expiryLabel(choice);
+
 export const expiryChoicesUpTo = (max: ExpiryChoice) => EXPIRY_CHOICES.filter((choice) => EXPIRY_MINUTES[choice] <= EXPIRY_MINUTES[max]);
 
-export const URL_STYLES: UrlStyle[] = ['uuid', 'random', 'words', 'emoji', 'invisible', 'original'];
+const PLAIN_STYLES: UrlStyle[] = ['uuid', 'random', 'words', 'emoji', 'invisible', 'original'];
+const FUN_STYLES: FunStyle[] = ['memes', 'uwu', 'doge', 'gaming', 'dev', 'slang', 'excuses', 'keysmash', 'kaomoji', 'own'];
+export const URL_STYLES: UrlStyle[] = [...PLAIN_STYLES, ...FUN_STYLES];
+export const LINK_STYLES = URL_STYLES.filter((style) => style !== 'original');
+export const isFunStyle = (style: string): style is FunStyle => (FUN_STYLES as string[]).includes(style);
 
 const STYLE_INFO: Record<UrlStyle, { label: string; example: string }> = {
   uuid: { label: t('Lange Kennung'), example: '3f2c9a1e-…-b7d4.png' },
@@ -59,6 +80,16 @@ const STYLE_INFO: Record<UrlStyle, { label: string; example: string }> = {
   emoji: { label: t('Emojis'), example: '🐙🌵🎈🦊' },
   invisible: { label: t('Unsichtbar'), example: '…/view/␣␣␣' },
   original: { label: t('Originaler Dateiname'), example: 'urlaub-am-meer.jpg' },
+  memes: { label: t('Memes, bunt gemischt'), example: 'winks-at-your-cat' },
+  uwu: { label: t('UwU'), example: 'paws-at-you' },
+  doge: { label: t('Doge'), example: 'much-wow-such-link' },
+  gaming: { label: t('Gaming'), example: 'boss-music-starts' },
+  dev: { label: t('Programmierer'), example: 'works-on-my-machine' },
+  slang: { label: t('Jugendsprache'), example: t('kein-scherz-bruder') },
+  excuses: { label: t('Ausreden'), example: t('die-katze-war-es') },
+  keysmash: { label: t('Tastatur-Chaos'), example: 'asdfhjklgsh' },
+  kaomoji: { label: t('Kaomoji'), example: 'ʕ•ᴥ•ʔ' },
+  own: { label: t('Eigene Sprüche'), example: t('aus deiner Liste') },
 };
 
 export const urlStyleLabel = (style: UrlStyle) => STYLE_INFO[style]?.label || style;
@@ -112,35 +143,76 @@ export function UrlStyleSelect({
   styles = URL_STYLES,
   includeDefault,
   label = t('Adressstil'),
+  id,
+  examples = false,
+  hint = false,
+  error = false,
+  helperText,
 }: {
   value: UrlStyle | '';
   onChange: (value: UrlStyle | '') => void;
   styles?: UrlStyle[];
   includeDefault?: string;
   label?: string;
+  id?: string;
+  examples?: boolean;
+  hint?: boolean;
+  error?: boolean;
+  helperText?: ReactNode;
 }) {
-  return (
-    <TextField
-      select
-      fullWidth
-      size="small"
-      label={label}
-      value={value}
-      onChange={(event) => onChange(event.target.value as UrlStyle | '')}
-      slotProps={defaultShown(includeDefault)}
-    >
-      {includeDefault !== undefined && <MenuItem value="">{includeDefault}</MenuItem>}
-      {styles.map((style) => (
-        <MenuItem key={style} value={style}>
-          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, width: '100%', minWidth: 0 }}>
-            <span>{urlStyleLabel(style)}</span>
-            <Box component="span" sx={{ ml: 'auto', color: 'text.secondary', fontFamily: fonts.mono, fontSize: '0.8125rem' }}>
-              {urlStyleExample(style)}
-            </Box>
+  const fun = value !== '' && isFunStyle(value);
+  const group = (title: string, list: UrlStyle[]) => [
+    <ListSubheader key={title} sx={{ bgcolor: 'transparent', backgroundImage: 'none', lineHeight: 2.75, position: 'static' }}>
+      {title}
+    </ListSubheader>,
+    ...list.map((style) => (
+      <MenuItem key={style} value={style}>
+        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, width: '100%', minWidth: 0 }}>
+          <span>{urlStyleLabel(style)}</span>
+          <Box
+            component="span"
+            sx={{
+              ml: 'auto',
+              color: 'text.secondary',
+              fontFamily: fonts.mono,
+              fontSize: '0.8125rem',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {urlStyleExample(style)}
           </Box>
-        </MenuItem>
-      ))}
-    </TextField>
+        </Box>
+      </MenuItem>
+    )),
+  ];
+  const plain = styles.filter((style) => !isFunStyle(style));
+  const playful = styles.filter(isFunStyle);
+  return (
+    <Box sx={{ display: 'grid', gap: 1, minWidth: 0 }}>
+      <TextField
+        id={id}
+        select
+        fullWidth
+        size="small"
+        label={label}
+        value={value}
+        error={error}
+        helperText={helperText}
+        onChange={(event) => onChange(event.target.value as UrlStyle | '')}
+        slotProps={defaultShown(includeDefault)}
+      >
+        {includeDefault !== undefined && <MenuItem value="">{includeDefault}</MenuItem>}
+        {group(t('Schlicht'), plain)}
+        {playful.length > 0 && group(t('Zum Schmunzeln'), playful)}
+      </TextField>
+      {examples && fun && <StyleExamples style={value} />}
+      {hint && fun && (
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+          {t('Solche Adressen lassen sich leichter erraten als zufällige. Vertrauliches stellst du besser auf privat oder schützt es.')}
+        </Typography>
+      )}
+    </Box>
   );
 }
 
@@ -307,6 +379,36 @@ export function ProtectionFields({
         sx={{ alignItems: 'flex-start', '& .MuiSwitch-root': { mt: -0.5 } }}
       />
     </Box>
+  );
+}
+
+export function PrivateSwitch({
+  checked,
+  onChange,
+  shareLinks,
+  disabled = false,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  shareLinks: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <FormControlLabel
+      control={<Switch checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />}
+      label={
+        <Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <VisibilityOffOutlined fontSize="small" sx={{ color: 'text.secondary' }} />
+            {t('Privat')}
+          </Box>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
+            {shareLinks ? t('Nur du siehst die Datei, bis du einen Freigabelink verschickst.') : t('Nur du siehst die Datei.')}
+          </Typography>
+        </Box>
+      }
+      sx={{ alignItems: 'flex-start', '& .MuiSwitch-root': { mt: -0.5 } }}
+    />
   );
 }
 
@@ -563,6 +665,8 @@ export function ProtectionBadges({
   );
 }
 
+const DICE_STYLES: UrlStyle[] = ['words', 'memes', 'uwu', 'doge', 'gaming', 'dev', 'slang', 'excuses', 'own'];
+
 export const prefixOf = (url: string) => url.slice(0, url.lastIndexOf('/') + 1);
 
 export function AddressField({
@@ -574,6 +678,7 @@ export function AddressField({
   placeholder,
   renaming = false,
   maxLength = 100,
+  dice = null,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -583,8 +688,14 @@ export function AddressField({
   placeholder?: string;
   renaming?: boolean;
   maxLength?: number;
+  dice?: UrlStyle | null;
 }) {
   const previewId = useId();
+  const roll = () => {
+    fetchStyleExamples(dice && DICE_STYLES.includes(dice) ? dice : 'memes', 1)
+      .then((result) => result.examples[0] && onChange(result.examples[0].slice(0, maxLength)))
+      .catch(() => {});
+  };
   return (
     <Box>
       <TextField
@@ -598,6 +709,17 @@ export function AddressField({
         helperText={error || undefined}
         slotProps={{
           htmlInput: { maxLength, spellCheck: false, autoCapitalize: 'off', autoComplete: 'off', 'aria-describedby': previewId },
+          input: {
+            endAdornment: (
+              <InputAdornment position="end">
+                <Tooltip title={t('Lustige Adresse würfeln')}>
+                  <IconButton size="small" edge="end" aria-label={t('Lustige Adresse würfeln')} onClick={roll}>
+                    <CasinoOutlined fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              </InputAdornment>
+            ),
+          },
         }}
       />
       <Typography

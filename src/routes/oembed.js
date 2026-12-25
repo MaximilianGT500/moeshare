@@ -145,7 +145,7 @@ async function fileEmbed(record, limits) {
       ? { thumbnail_url: urls.preview, ...(thumb ? { thumbnail_width: thumb.width, thumbnail_height: thumb.height } : {}) }
       : {};
   if (file.type === 'image' && !hotlink.enabled() && width && height) {
-    return { ...base(name, author, provider), type: 'photo', url: urls.direct, ...fit(width, height, limits), ...thumbFields };
+    return { ...base(name, author, provider), type: 'photo', url: urls.display, ...fit(width, height, limits), ...thumbFields };
   }
   if (!frames.enabled()) return { ...base(name, author, provider), type: 'link', ...thumbFields };
   const frameWidth = Math.min(DEFAULT_WIDTH, limits.maxwidth || DEFAULT_WIDTH);

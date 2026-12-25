@@ -498,7 +498,7 @@ async function test(user, id) {
 
 function shareable(record, via, now = Date.now()) {
   if (SKIPPED_VIA.has(via)) return false;
-  if (record.password_hash || record.max_views || record.blocked_at || record.deleted_at) return false;
+  if (record.password_hash || record.max_views || Number(record.restricted) || record.blocked_at || record.deleted_at) return false;
   if (record.publish_at && Number(record.publish_at) > now) return false;
   return !isSealedName(record.filename);
 }

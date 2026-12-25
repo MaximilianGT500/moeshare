@@ -14,6 +14,7 @@ const home = require('../services/homeService');
 const avatars = require('../services/avatarService');
 const legalService = require('../services/legalService');
 const terms = require('../services/termsService');
+const guests = require('../services/guestService');
 const appIcon = require('../lib/appIcon');
 
 const router = express.Router();
@@ -41,6 +42,7 @@ router.get('/', async (req, res) => {
       stats: await home.publicStats(),
       user: req.user ? { username: req.user.username, avatar: avatars.urlFor(req.user) } : null,
       registration: settings.get('auth.registration') === 'open',
+      guests: await guests.publicInfo(),
     },
   });
 });

@@ -28,7 +28,8 @@ import EditOutlined from '@mui/icons-material/EditOutlined';
 import LinkOffRounded from '@mui/icons-material/LinkOffRounded';
 import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined';
 import SignpostOutlined from '@mui/icons-material/SignpostOutlined';
-import { ApiError, checkLink, createLink, deleteLink, listLinks, updateLink } from '../../lib/api';
+import PreviewOutlined from '@mui/icons-material/PreviewOutlined';
+import { ApiError, checkLink, createLink, deleteLink, listLinks, updateLink, type LinkCardInput } from '../../lib/api';
 import type { ExpiryChoice, LinkTargets, ShortLink, UploadOptionsInfo, UrlStyle } from '../../lib/types';
 import AltRouteRounded from '@mui/icons-material/AltRouteRounded';
 import TranslateRounded from '@mui/icons-material/TranslateRounded';
@@ -42,12 +43,11 @@ import { useConfirm } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/Toaster';
 import { SearchField } from '../../components/SearchField';
 import { GrowTransition } from '../../components/transitions';
-import { AddressField, DomainSelect, ExpirySelect, URL_STYLES, UrlStyleSelect, prefixOf } from '../../components/ShareOptions';
+import { AddressField, DomainSelect, ExpirySelect, LINK_STYLES, UrlStyleSelect, prefixOf } from '../../components/ShareOptions';
 import { PasswordField } from '../../components/PasswordField';
 import { StatsDialog, type StatsTarget } from '../../components/StatsView';
 import { c, css, fonts, radius } from '../../theme/tokens';
-
-const LINK_STYLES = URL_STYLES.filter((style) => style !== 'original');
+import { LinkCardFields, cardDraft, cardInput, sameCard, type CardDraft } from './linkCard';
 
 const linkHost = (domain: string, info: UploadOptionsInfo) =>
   domain && domain !== 'base' && domain !== 'random' ? domain : info.domains[0] || window.location.origin;
@@ -82,6 +82,14 @@ interface TargetsDraft {
   android: string;
   languages: Array<{ code: string; url: string }>;
 }
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
 
 const MAX_LANGUAGES = 10;
 
@@ -222,6 +230,7 @@ function LinkEditDialog({
   const [code, setCode] = useState('');
   const [interstitial, setInterstitial] = useState(false);
   const [targets, setTargets] = useState<TargetsDraft>(targetsDraft(null));
+  const [card, setCard] = useState<CardDraft>(cardDraft(null));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -232,6 +241,7 @@ function LinkEditDialog({
     setCode(link.code);
     setInterstitial(link.interstitial);
     setTargets(targetsDraft(link.targets));
+    setCard(cardDraft(link.card));
     setErrors({});
   }, [link]);
 
@@ -241,12 +251,21 @@ function LinkEditDialog({
     setBusy(true);
     setErrors({});
     try {
-      const data: { url?: string; title?: string | null; code?: string; interstitial?: boolean; targets?: LinkTargets | null } = {};
+      const data: {
+        url?: string;
+        title?: string | null;
+        code?: string;
+        interstitial?: boolean;
+        targets?: LinkTargets | null;
+        card?: LinkCardInput | null;
+      } = {};
       if (url.trim() !== link.url) data.url = url.trim();
       if ((title.trim() || null) !== (link.title || null)) data.title = title.trim() || null;
       if (interstitial !== link.interstitial) data.interstitial = interstitial;
       const nextTargets = targetsOfDraft(targets);
       if (!sameTargets(nextTargets, link.targets)) data.targets = nextTargets;
+      const nextCard = cardInput(card);
+      if (!sameCard(nextCard, cardInput(cardDraft(link.card)))) data.card = nextCard;
       if (info.customAddresses && code.trim() && code.trim() !== link.code) data.code = code.trim();
       const result = Object.keys(data).length ? await updateLink(link.id, data) : { link };
       onSaved(result.link);
@@ -298,6 +317,7 @@ function LinkEditDialog({
             />
           )}
           <InterstitialSwitch info={info} checked={interstitial} onChange={setInterstitial} />
+          <LinkCardFields key={link.id} value={card} onChange={setCard} host={hostOf(link.short)} error={errors.card} />
           <TargetsFields value={targets} onChange={setTargets} error={errors.targets} />
           {errors.form && (
             <Typography variant="body2" sx={{ color: c.error }}>
@@ -348,6 +368,8 @@ export function LinkDialog({
   const [interstitial, setInterstitial] = useState(false);
   const [targets, setTargets] = useState<TargetsDraft>(targetsDraft(null));
   const [targetsError, setTargetsError] = useState('');
+  const [card, setCard] = useState<CardDraft>(cardDraft(null));
+  const [cardError, setCardError] = useState('');
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -373,6 +395,8 @@ export function LinkDialog({
     setInterstitial(false);
     setTargets(targetsDraft(null));
     setTargetsError('');
+    setCard(cardDraft(null));
+    setCardError('');
     setMore(false);
   };
 
@@ -404,7 +428,7 @@ export function LinkDialog({
           domain: domain || undefined,
           code: code.trim() || undefined,
         },
-        { interstitial, targets: targetsOfDraft(targets) }
+        { interstitial, targets: targetsOfDraft(targets), card: cardInput(card) }
       );
       setCreated(result.url);
       reset();
@@ -416,6 +440,9 @@ export function LinkDialog({
       } else if (err instanceof ApiError && err.field === 'targets') {
         setMore(true);
         setTargetsError(err.message);
+      } else if (err instanceof ApiError && err.field === 'card') {
+        setMore(true);
+        setCardError(err.message);
       } else setError(err instanceof ApiError ? err.message : t('Der Link konnte nicht gekürzt werden.'));
     } finally {
       setBusy(false);
@@ -521,9 +548,20 @@ export function LinkDialog({
                     maxLength={64}
                   />
                 )}
-                {!code.trim() && <UrlStyleSelect value={style} onChange={setStyle} styles={LINK_STYLES} includeDefault={t('Standard')} />}
+                {!code.trim() && (
+                  <UrlStyleSelect value={style} onChange={setStyle} styles={LINK_STYLES} includeDefault={t('Standard')} examples />
+                )}
                 <DomainSelect value={domain} onChange={setDomain} domains={info.domains} includeDefault={t('Standard')} />
                 <InterstitialSwitch info={info} checked={interstitial} onChange={setInterstitial} />
+                <LinkCardFields
+                  value={card}
+                  onChange={(next) => {
+                    setCard(next);
+                    setCardError('');
+                  }}
+                  host={hostOf(linkHost(domain, info))}
+                  error={cardError}
+                />
                 <TargetsFields
                   value={targets}
                   onChange={(next) => {
@@ -657,6 +695,12 @@ function LinkRow({
             <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
               <AltRouteRounded sx={{ fontSize: 14 }} />
               {t('Ziel nach Gerät oder Sprache')}
+            </Box>
+          )}
+          {link.card && (
+            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+              <PreviewOutlined sx={{ fontSize: 14 }} />
+              {t('eigene Vorschau')}
             </Box>
           )}
           {link.blocked && (

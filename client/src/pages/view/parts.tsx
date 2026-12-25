@@ -11,7 +11,12 @@ import Slider from '@mui/material/Slider';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { useColorScheme } from '@mui/material/styles';
+import DocumentScannerOutlined from '@mui/icons-material/DocumentScannerOutlined';
 import DownloadRounded from '@mui/icons-material/DownloadRounded';
+import ImageOutlined from '@mui/icons-material/ImageOutlined';
+import LockOpenOutlined from '@mui/icons-material/LockOpenOutlined';
+import SubtitlesOutlined from '@mui/icons-material/SubtitlesOutlined';
+import ThreeSixtyRounded from '@mui/icons-material/ThreeSixtyRounded';
 import ShareRounded from '@mui/icons-material/ShareRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
@@ -27,7 +32,7 @@ import ArrowOutwardRounded from '@mui/icons-material/ArrowOutwardRounded';
 import CodeRounded from '@mui/icons-material/CodeRounded';
 import PhotoCameraOutlined from '@mui/icons-material/PhotoCameraOutlined';
 import CameraOutlined from '@mui/icons-material/CameraOutlined';
-import type { SiteInfo, ViewBoot, ViewFile, ViewUrls } from '../../lib/types';
+import type { RecognizedText, SiteInfo, ViewBoot, ViewFile, ViewUrls } from '../../lib/types';
 import { t, tn } from '../../lib/i18n';
 import { useDesign } from '../../lib/design';
 import { extensionOf, formatBytes, formatDateTime, formatNumber, parseServerDate, relativeFromServer, relativeMs } from '../../lib/format';
@@ -54,6 +59,11 @@ import { fileIcon, typeDescription } from '../../components/FileIcons';
 import { FooterLinks, SiteFooter } from '../../components/SiteFooter';
 import { ReportButton } from '../../components/ReportDialog';
 import { ShareCodesDialog, type ShareTarget } from '../../components/ShareCodesDialog';
+import { ImageOverlay, MarkTimeline, useMediaBridge } from '../../components/mediaBridge';
+import { RecognizedPanel } from '../../components/RecognizedPanel';
+import { OfficeStage } from '../../components/office/OfficeStage';
+import { ModelStage } from '../../components/three/ModelStage';
+import { PanoramaStage } from '../../components/three/PanoramaStage';
 import { TextStage } from './TextStage';
 import { PdfStage } from './PdfStage';
 import { FONT_EXTENSIONS, FontStage } from '../../components/FontPreview';
@@ -77,6 +87,7 @@ export interface ViewModel {
   boot: ViewBoot;
   downloadName?: string;
   onUnseal?: (opened: UnsealedView) => void;
+  recognized?: { open: boolean; toggle: () => void; text: RecognizedText | null; error: string };
 }
 
 export const labelOf = (file: ViewFile) => file.title || (file.audio && file.audio.title) || file.originalName || file.filename;
@@ -95,6 +106,7 @@ export function AudioStage({
   color,
   cover = null,
   byline = '',
+  onElement,
 }: {
   src: string;
   seed: string;
@@ -102,9 +114,11 @@ export function AudioStage({
   color?: string;
   cover?: string | null;
   byline?: string;
+  onElement?: (element: HTMLMediaElement | null) => void | (() => void);
 }) {
   const { r } = useDesign();
   const audio = useRef<HTMLAudioElement>(null);
+  useEffect(() => onElement?.(audio.current) || undefined, [onElement]);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -378,15 +392,44 @@ export function MediaStage({
   hidden?: boolean;
 }) {
   const { r } = useDesign();
-  const { file, urls, label, accent } = model;
+  const { file, urls, label, accent, recognized } = model;
   const frame = fit === 'framed';
   const imageRef = useRef<HTMLImageElement>(null);
+  const bridge = useMediaBridge();
+  const [flat, setFlat] = useState(false);
+  const around = file.projection === 'equirect' && !file.sealed;
   useEffect(() => {
     if (imageRef.current?.complete) onLoaded?.();
   }, []);
   const height = maxHeight ?? { xs: '58vh', md: 'max(360px, min(72vh, calc(100dvh - 300px)))' };
-  if (file.type === 'image') {
+  const panel = recognized?.open && (
+    <RecognizedPanel text={recognized.text} error={recognized.error} onClose={recognized.toggle} spoken={file.type !== 'image'} />
+  );
+  if (around && !flat && (file.type === 'image' || file.type === 'video')) {
     return (
+      <Box className="ms-media">
+        <PanoramaStage
+          src={file.type === 'image' ? urls.raw : urls.playback || urls.direct}
+          kind={file.type}
+          label={label}
+          height={maxHeight}
+          flush={fit === 'stage'}
+          onFlat={() => setFlat(true)}
+          onLoaded={onLoaded}
+        />
+        {panel}
+      </Box>
+    );
+  }
+  const turnBack = around && (
+    <Box sx={{ display: 'flex', justifyContent: 'center', mt: 1.5 }}>
+      <Button size="small" startIcon={<ThreeSixtyRounded />} onClick={() => setFlat(false)}>
+        {t('Als 360°-Aufnahme ansehen')}
+      </Button>
+    </Box>
+  );
+  if (file.type === 'image') {
+    const picture = (
       <Box
         component="img"
         className="ms-media"
@@ -413,21 +456,37 @@ export function MediaStage({
         }}
       />
     );
+    return (
+      <>
+        <Box sx={{ position: 'relative' }}>
+          {picture}
+          {!hidden && <ImageOverlay image={imageRef} text={recognized?.open ? recognized.text : null} />}
+        </Box>
+        {turnBack}
+        {panel}
+      </>
+    );
   }
   if (file.type === 'video') {
     const limit = typeof height === 'string' ? height : 'max(360px, min(72vh, 100dvh - 300px))';
     return (
-      <VideoFrame
-        className="ms-media"
-        src={urls.playback || urls.direct}
-        hls={urls.hls}
-        poster={urls.poster}
-        width={file.width}
-        height={file.height}
-        maxHeight={limit}
-        tracks={model.boot.subtitles}
-        sx={{ borderRadius: fit === 'stage' ? 0 : `${r(radius.lg)}px`, boxShadow: frame ? elevation[4] : 'none' }}
-      />
+      <>
+        <VideoFrame
+          className="ms-media"
+          src={urls.playback || urls.direct}
+          hls={urls.hls}
+          poster={urls.poster}
+          width={file.width}
+          height={file.height}
+          maxHeight={limit}
+          tracks={model.boot.subtitles}
+          videoRef={bridge?.register}
+          sx={{ borderRadius: fit === 'stage' ? 0 : `${r(radius.lg)}px`, boxShadow: frame ? elevation[4] : 'none' }}
+        />
+        <MarkTimeline durationMs={file.durationMs} />
+        {turnBack}
+        {panel}
+      </>
     );
   }
   if (file.type === 'audio') {
@@ -440,7 +499,12 @@ export function MediaStage({
           color={model.accent}
           cover={file.audio && file.audio.cover ? urls.poster : null}
           byline={audioByline(file.audio)}
+          onElement={bridge?.register}
         />
+        <Box sx={{ width: 'min(860px, 100%)', mx: 'auto' }}>
+          <MarkTimeline durationMs={file.durationMs} />
+        </Box>
+        {panel}
       </Box>
     );
   }
@@ -476,6 +540,20 @@ export function MediaStage({
           }
           filename={file.filename}
         />
+      </Box>
+    );
+  }
+  if (file.office && !file.blocked && !file.sealed) {
+    return (
+      <Box className="ms-media">
+        <OfficeStage slug={file.slug} kind={file.office} filename={file.filename} size={file.sizeBytes} />
+      </Box>
+    );
+  }
+  if (file.model && !file.blocked && !file.sealed) {
+    return (
+      <Box className="ms-media">
+        <ModelStage src={urls.raw} format={file.model} size={file.sizeBytes} label={label} accent={accent} />
       </Box>
     );
   }
@@ -519,8 +597,12 @@ export function Actions({ model, style = 'buttons' }: { model: ViewModel; style?
     type: file.type,
     urls: { view: urls.view, direct: file.protected || file.once || file.sealed ? urls.view : urls.direct },
   };
-  const original = (file.type === 'image' || file.type === 'file') && !file.once && !file.sealed && shows('original');
-  const downloadable = shows('download') && (!file.sealed || Boolean(model.downloadName));
+  const allowed = file.downloadable !== false;
+  const original = (file.type === 'image' || file.type === 'file') && !file.once && !file.sealed && allowed && shows('original');
+  const downloadable = shows('download') && allowed && (!file.sealed || Boolean(model.downloadName));
+  const { recognized } = model;
+  const textLabel = file.type === 'image' ? t('Text im Bild') : t('Mitschrift');
+  const textIcon = file.type === 'image' ? <DocumentScannerOutlined /> : <SubtitlesOutlined />;
   const saveAs = model.downloadName ? { download: model.downloadName } : {};
   const glass = style === 'glass';
   const iconSx = glass ? { color: '#fff', '&:hover': { bgcolor: 'rgb(255 255 255 / 0.14)' } } : {};
@@ -564,6 +646,13 @@ export function Actions({ model, style = 'buttons' }: { model: ViewModel; style?
           <Tooltip title={t('Einbetten')}>
             <IconButton aria-label={t('Einbetten')} aria-haspopup="dialog" onClick={openCodes} sx={iconSx}>
               <CodeRounded />
+            </IconButton>
+          </Tooltip>
+        )}
+        {recognized && (
+          <Tooltip title={textLabel}>
+            <IconButton aria-label={textLabel} aria-pressed={recognized.open} onClick={recognized.toggle} sx={iconSx}>
+              {textIcon}
             </IconButton>
           </Tooltip>
         )}
@@ -618,6 +707,11 @@ export function Actions({ model, style = 'buttons' }: { model: ViewModel; style?
             {t('Einbetten')}
           </Link>
         )}
+        {recognized && (
+          <Link component="button" type="button" underline="always" sx={link} onClick={recognized.toggle}>
+            {textLabel}
+          </Link>
+        )}
         {original && (
           <Link href={urls.direct} target="_blank" rel="noopener" underline="always" sx={link}>
             {t('Original')}
@@ -660,6 +754,16 @@ export function Actions({ model, style = 'buttons' }: { model: ViewModel; style?
       {embeddable && (
         <Button startIcon={<CodeRounded />} onClick={openCodes} aria-haspopup="dialog" sx={{ borderRadius: `${r(radius.full)}px` }}>
           {t('Einbetten')}
+        </Button>
+      )}
+      {recognized && (
+        <Button
+          startIcon={textIcon}
+          onClick={recognized.toggle}
+          aria-pressed={recognized.open}
+          sx={{ borderRadius: `${r(radius.full)}px` }}
+        >
+          {textLabel}
         </Button>
       )}
       {original && (
@@ -758,6 +862,11 @@ export function MetaList({ model, owner = true, dense = false }: { model: ViewMo
         </MetaItem>
       )}
       {file.protected && <MetaItem icon={<LockOutlined />}>{t('Mit Passwort geschützt')}</MetaItem>}
+      {file.converted && (
+        <MetaItem icon={<ImageOutlined />} title={t('Browser zeigen dieses Format nicht. Zum Herunterladen gibt es das Original.')}>
+          {t('Vorschau aus {format}', { format: file.converted })}
+        </MetaItem>
+      )}
       <CameraItems model={model} />
       {shows('palette') && file.palette && file.palette.length > 0 && (
         <Box component="li" className="ms-palette" sx={{ display: 'flex', alignItems: 'center' }}>
@@ -936,6 +1045,7 @@ export function CommentsButton({ model, tone = 'normal' }: { model: ViewModel; t
   const info = commentsOf(model);
   const [open, setOpen] = useState(false);
   const [total, setTotal] = useState(info ? info.total : 0);
+  const picking = Boolean(useMediaBridge()?.picking);
   if (!info || !shows('comments')) return null;
   return (
     <>
@@ -950,7 +1060,15 @@ export function CommentsButton({ model, tone = 'normal' }: { model: ViewModel; t
       >
         {total ? tn(total, '1 Kommentar', '{count} Kommentare') : t('Kommentieren')}
       </Button>
-      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm" aria-labelledby="comments-dialog-title">
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        fullWidth
+        maxWidth="sm"
+        aria-labelledby="comments-dialog-title"
+        disableEnforceFocus={picking}
+        sx={{ display: picking ? 'none' : undefined }}
+      >
         <DialogTitle id="comments-dialog-title">{t('Kommentare')}</DialogTitle>
         <DialogContent>
           <Comments base={`/view/${encodeURIComponent(model.file.slug)}`} sample={info.sample} title={false} onTotal={setTotal} />
@@ -999,9 +1117,22 @@ export function NoteBlock({ align = 'left' }: { align?: 'left' | 'center' }) {
 export function Notices({ model, sx }: { model: ViewModel; sx?: object }) {
   const { boot, file } = model;
   const preparing = Boolean(boot.webConverting) && !boot.urls.playback;
-  if (!boot.hlsConverting && !preparing && !(file.once && !file.owner) && !file.blocked) return null;
+  const personal = file.private || file.shared;
+  if (!boot.hlsConverting && !preparing && !(file.once && !file.owner) && !file.blocked && !personal) return null;
   return (
     <Box sx={{ display: 'grid', gap: 1.5, ...sx }}>
+      {file.private && !file.shared && (
+        <Alert severity="info" icon={<LockOutlined />}>
+          {file.owner
+            ? t('Diese Datei ist privat, nur du siehst sie. Für andere legst du im Dashboard einen Freigabelink an.')
+            : t('Diese Datei ist privat. Du siehst sie, weil du Admin bist.')}
+        </Alert>
+      )}
+      {file.shared && (
+        <Alert severity="info" icon={<LockOpenOutlined />}>
+          {t('Diese Datei wurde für dich freigegeben. Gib den Link nur weiter, wenn das in Ordnung ist.')}
+        </Alert>
+      )}
       {file.blocked && (
         <Alert severity="error">
           {t('Diese Datei ist von der Moderation gesperrt. Nur du und die Admins sehen sie noch.')}

@@ -1,0 +1,148 @@
+{
+  "name": {
+    "message": "MoeShare"
+  },
+  "description": {
+    "message": "Bilder, Videos, Texte und Bildschirmfotos mit einem Rechtsklick auf deinem eigenen Server ablegen."
+  },
+  "menuImage": {
+    "message": "Bild speichern"
+  },
+  "menuMedia": {
+    "message": "Video oder Audio speichern"
+  },
+  "menuTarget": {
+    "message": "Verlinkte Datei speichern"
+  },
+  "menuShorten": {
+    "message": "Link kürzen"
+  },
+  "menuText": {
+    "message": "Auswahl als Text speichern"
+  },
+  "menuArea": {
+    "message": "Bereich aufnehmen"
+  },
+  "menuView": {
+    "message": "Sichtbaren Teil aufnehmen"
+  },
+  "menuPage": {
+    "message": "Ganze Seite aufnehmen"
+  },
+  "menuShortenPage": {
+    "message": "Adresse der Seite kürzen"
+  },
+  "copied": {
+    "message": "Link kopiert"
+  },
+  "copiedShort": {
+    "message": "Kopiert"
+  },
+  "done": {
+    "message": "Gespeichert"
+  },
+  "problem": {
+    "message": "Das hat nicht geklappt"
+  },
+  "copy": {
+    "message": "Kopieren"
+  },
+  "needsSetup": {
+    "message": "Trage zuerst Adresse und Token ein."
+  },
+  "unreachable": {
+    "message": "$HOST$ ist nicht erreichbar.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "failed": {
+    "message": "Der Server antwortet mit HTTP $STATUS$.",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "selection": {
+    "message": "Auswahl"
+  },
+  "dragHint": {
+    "message": "Ziehe einen Bereich auf, Esc bricht ab"
+  },
+  "clipboardReason": {
+    "message": "Den Link in die Zwischenablage legen"
+  },
+  "noTab": {
+    "message": "Hier geht das nicht. Öffne zuerst eine Webseite."
+  },
+  "settings": {
+    "message": "Verbindung"
+  },
+  "address": {
+    "message": "Adresse"
+  },
+  "token": {
+    "message": "Token"
+  },
+  "save": {
+    "message": "Verbinden"
+  },
+  "drop": {
+    "message": "Dateien hierher ziehen, einfügen oder auswählen"
+  },
+  "expires": {
+    "message": "Löschen nach"
+  },
+  "private": {
+    "message": "Privat"
+  },
+  "expires_default": {
+    "message": "Wie im Konto"
+  },
+  "expires_1h": {
+    "message": "1 Stunde"
+  },
+  "expires_1d": {
+    "message": "1 Tag"
+  },
+  "expires_7d": {
+    "message": "7 Tage"
+  },
+  "expires_30d": {
+    "message": "30 Tage"
+  },
+  "uploading": {
+    "message": "$NAME$ wird hochgeladen …",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "working": {
+    "message": "Einen Moment …"
+  },
+  "badAddress": {
+    "message": "Das ist keine gültige Adresse."
+  },
+  "noAccess": {
+    "message": "Ohne diese Erlaubnis kommt die Erweiterung nicht an den Server."
+  },
+  "connected": {
+    "message": "Verbunden als $NAME$.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "commandArea": {
+    "message": "Bereich aufnehmen"
+  },
+  "commandShorten": {
+    "message": "Adresse der Seite kürzen"
+  }
+}

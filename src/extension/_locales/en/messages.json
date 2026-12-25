@@ -1,0 +1,148 @@
+{
+  "name": {
+    "message": "MoeShare"
+  },
+  "description": {
+    "message": "Save images, videos, text and screenshots to your own server with a right click."
+  },
+  "menuImage": {
+    "message": "Save image"
+  },
+  "menuMedia": {
+    "message": "Save video or audio"
+  },
+  "menuTarget": {
+    "message": "Save linked file"
+  },
+  "menuShorten": {
+    "message": "Shorten link"
+  },
+  "menuText": {
+    "message": "Save selection as text"
+  },
+  "menuArea": {
+    "message": "Capture an area"
+  },
+  "menuView": {
+    "message": "Capture visible part"
+  },
+  "menuPage": {
+    "message": "Capture whole page"
+  },
+  "menuShortenPage": {
+    "message": "Shorten page address"
+  },
+  "copied": {
+    "message": "Link copied"
+  },
+  "copiedShort": {
+    "message": "Copied"
+  },
+  "done": {
+    "message": "Saved"
+  },
+  "problem": {
+    "message": "That did not work"
+  },
+  "copy": {
+    "message": "Copy"
+  },
+  "needsSetup": {
+    "message": "Enter the address and token first."
+  },
+  "unreachable": {
+    "message": "$HOST$ cannot be reached.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "failed": {
+    "message": "The server answered with HTTP $STATUS$.",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "selection": {
+    "message": "Selection"
+  },
+  "dragHint": {
+    "message": "Drag to select an area, Esc cancels"
+  },
+  "clipboardReason": {
+    "message": "Put the link on the clipboard"
+  },
+  "noTab": {
+    "message": "This does not work here. Open a website first."
+  },
+  "settings": {
+    "message": "Connection"
+  },
+  "address": {
+    "message": "Address"
+  },
+  "token": {
+    "message": "Token"
+  },
+  "save": {
+    "message": "Connect"
+  },
+  "drop": {
+    "message": "Drop, paste or choose files"
+  },
+  "expires": {
+    "message": "Delete after"
+  },
+  "private": {
+    "message": "Private"
+  },
+  "expires_default": {
+    "message": "As in your account"
+  },
+  "expires_1h": {
+    "message": "1 hour"
+  },
+  "expires_1d": {
+    "message": "1 day"
+  },
+  "expires_7d": {
+    "message": "7 days"
+  },
+  "expires_30d": {
+    "message": "30 days"
+  },
+  "uploading": {
+    "message": "Uploading $NAME$ …",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "working": {
+    "message": "One moment …"
+  },
+  "badAddress": {
+    "message": "That is not a valid address."
+  },
+  "noAccess": {
+    "message": "Without this permission the extension cannot reach the server."
+  },
+  "connected": {
+    "message": "Connected as $NAME$.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "commandArea": {
+    "message": "Capture an area"
+  },
+  "commandShorten": {
+    "message": "Shorten page address"
+  }
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="stylesheet" href="popup.css" />
+    <script src="api.js" defer></script>
+    <script src="popup.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <img src="icons/48.png" alt="" width="32" height="32" />
+      <div>
+        <h1 id="title"></h1>
+        <a id="server" target="_blank" rel="noreferrer"></a>
+      </div>
+      <button id="gear" class="icon" type="button" aria-expanded="false" aria-controls="settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.7 7.7 0 0 0-1.7-1L15 3.5h-4l-.4 2.5c-.6.3-1.2.6-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"
+          />
+        </svg>
+      </button>
+    </header>
+    <section id="settings" hidden>
+      <label><span data-text="address"></span><input id="address" type="url" autocomplete="off" spellcheck="false" /></label>
+      <label><span data-text="token"></span><input id="token" type="password" autocomplete="off" /></label>
+      <button id="save" type="button" data-text="save"></button>
+    </section>
+    <main>
+      <div class="grid">
+        <button type="button" data-action="shot-area" data-text="menuArea"></button>
+        <button type="button" data-action="shot-view" data-text="menuView"></button>
+        <button type="button" data-action="shot-page" data-text="menuPage"></button>
+        <button type="button" data-action="page" data-text="menuShortenPage"></button>
+      </div>
+      <label class="drop" id="drop">
+        <input id="file" type="file" multiple />
+        <span data-text="drop"></span>
+      </label>
+      <div class="row">
+        <label class="inline"
+          ><span data-text="expires"></span
+          ><select id="expires"></select
+        ></label>
+        <label class="check"><input id="private" type="checkbox" /><span data-text="private"></span></label>
+      </div>
+      <progress id="progress" max="1" value="0" hidden></progress>
+      <p id="status" role="status"></p>
+      <ul id="recent"></ul>
+    </main>
+  </body>
+</html>

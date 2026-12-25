@@ -22,6 +22,7 @@ import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import { SwitchRow } from '../../components/SettingsKit';
 import { useToast } from '../../components/Toaster';
 import { fixWebmDuration } from '../../lib/webm';
+import { CORNERS, mixCamera, type CameraMix, type Corner } from '../../lib/cameraBubble';
 import { formatBytes } from '../../lib/format';
 import { c, ease, elevation, radius } from '../../theme/tokens';
 import { t } from '../../lib/i18n';
@@ -97,6 +98,7 @@ interface Session {
   recorder: MediaRecorder;
   streams: MediaStream[];
   audio: AudioContext | null;
+  camera: { mix: CameraMix; stream: MediaStream } | null;
   chunks: Blob[];
   active: number;
   since: number;
@@ -156,6 +158,8 @@ export function ScreenCapture({ open, onClose, onFile }: { open: boolean; onClos
   const toast = useToast();
   const [sound, setSound] = useState(true);
   const [microphone, setMicrophone] = useState(false);
+  const [camera, setCamera] = useState(false);
+  const [corner, setCorner] = useState<Corner>('bottom-right');
   const [state, setState] = useState<'idle' | 'recording' | 'paused' | 'finishing'>('idle');
   const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
@@ -177,6 +181,7 @@ export function ScreenCapture({ open, onClose, onFile }: { open: boolean; onClos
       if (current) {
         discard.current = true;
         if (current.recorder.state !== 'inactive') current.recorder.stop();
+        current.camera?.mix.stop();
         stopAll(...current.streams);
       }
     },
@@ -201,6 +206,7 @@ export function ScreenCapture({ open, onClose, onFile }: { open: boolean; onClos
     const current = session.current;
     if (!current) return;
     session.current = null;
+    current.camera?.mix.stop();
     stopAll(...current.streams);
     current.audio?.close().catch(() => {});
     setState('idle');
@@ -224,6 +230,7 @@ export function ScreenCapture({ open, onClose, onFile }: { open: boolean; onClos
   const record = async () => {
     onClose();
     const streams: MediaStream[] = [];
+    let bubble: Session['camera'] = null;
     try {
       const display = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: 30 },
@@ -240,6 +247,17 @@ export function ScreenCapture({ open, onClose, onFile }: { open: boolean; onClos
           toast(t('Ohne Mikrofon, der Zugriff wurde nicht erlaubt.'), { variant: 'info' });
         }
       }
+      if (camera) {
+        try {
+          const face = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 720 }, height: { ideal: 720 }, facingMode: 'user' },
+          });
+          streams.push(face);
+          bubble = { mix: await mixCamera(display, face, corner), stream: face };
+        } catch {
+          toast(t('Ohne Kamera, der Zugriff wurde nicht erlaubt.'), { variant: 'info' });
+        }
+      }
       const sources = [display, voice].filter((stream): stream is MediaStream => Boolean(stream && stream.getAudioTracks().length));
       let audio: AudioContext | null = null;
       let audioTracks: MediaStreamTrack[] = [];
@@ -251,10 +269,10 @@ export function ScreenCapture({ open, onClose, onFile }: { open: boolean; onClos
       } else if (sources.length === 1) {
         audioTracks = sources[0].getAudioTracks();
       }
-      const mixed = new MediaStream([...display.getVideoTracks(), ...audioTracks]);
+      const mixed = new MediaStream([...(bubble ? bubble.mix.stream : display).getVideoTracks(), ...audioTracks]);
       const mimeType = recordingType();
       const recorder = new MediaRecorder(mixed, mimeType ? { mimeType, videoBitsPerSecond: 4_000_000 } : undefined);
-      const current: Session = { recorder, streams, audio, chunks: [], active: 0, since: performance.now() };
+      const current: Session = { recorder, streams, audio, camera: bubble, chunks: [], active: 0, since: performance.now() };
       session.current = current;
       recorder.ondataavailable = (event) => {
         if (event.data && event.data.size) current.chunks.push(event.data);
@@ -266,6 +284,7 @@ export function ScreenCapture({ open, onClose, onFile }: { open: boolean; onClos
       setElapsed(0);
       setState('recording');
     } catch (error) {
+      bubble?.mix.stop();
       stopAll(...streams);
       if (!cancelled(error)) toast(t('Die Aufnahme ließ sich nicht starten.'), { variant: 'error' });
     }
@@ -295,6 +314,12 @@ export function ScreenCapture({ open, onClose, onFile }: { open: boolean; onClos
     discard.current = drop;
     setState('finishing');
     current.recorder.stop();
+  };
+
+  const nextCorner = () => {
+    const next = CORNERS[(CORNERS.indexOf(corner) + 1) % CORNERS.length];
+    setCorner(next);
+    session.current?.camera?.mix.setCorner(next);
   };
 
   const closeResult = () => {
@@ -334,6 +359,13 @@ export function ScreenCapture({ open, onClose, onFile }: { open: boolean; onClos
               checked={microphone}
               onChange={setMicrophone}
             />
+            <SwitchRow
+              id="capture-camera"
+              label={t('Kamera')}
+              description={t('Dein Kamerabild erscheint rund in einer Ecke des Videos.')}
+              checked={camera}
+              onChange={setCamera}
+            />
           </Box>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -365,6 +397,27 @@ export function ScreenCapture({ open, onClose, onFile }: { open: boolean; onClos
                 boxShadow: elevation[3],
               }}
             >
+              {session.current?.camera && state !== 'finishing' && (
+                <Tooltip title={t('Kamera in die nächste Ecke setzen')}>
+                  <ButtonBase
+                    onClick={nextCorner}
+                    aria-label={t('Kamera in die nächste Ecke setzen')}
+                    sx={{ width: 44, height: 44, borderRadius: '50%', overflow: 'hidden', ml: -1.25, border: '2px solid currentColor' }}
+                  >
+                    <video
+                      ref={(element) => {
+                        const stream = session.current?.camera?.stream;
+                        if (!element || !stream || element.srcObject === stream) return;
+                        element.srcObject = stream;
+                        void element.play().catch(() => {});
+                      }}
+                      muted
+                      playsInline
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }}
+                    />
+                  </ButtonBase>
+                </Tooltip>
+              )}
               <Box
                 sx={{
                   width: 10,

@@ -5,6 +5,7 @@ const logger = require('../lib/logger');
 const settings = require('./settingsService');
 const files = require('./fileService');
 const storage = require('./storageService');
+const office = require('./officeService');
 
 const log = logger.scope('suche');
 
@@ -38,23 +39,45 @@ async function remove(fileId) {
   await db.run('DELETE FROM file_search WHERE file_id = ?', [fileId]);
 }
 
-async function store(fileId, body) {
-  await db.upsert('file_search', { file_id: fileId, body, folded: body.toLowerCase(), indexed_at: Date.now() }, ['file_id']);
+async function put(fileId, { body, layout = null, source = 'text' }) {
+  await db.upsert(
+    'file_search',
+    {
+      file_id: fileId,
+      body,
+      folded: body.toLowerCase(),
+      indexed_at: Date.now(),
+      layout: layout ? JSON.stringify(layout) : null,
+      source,
+    },
+    ['file_id']
+  );
+}
+
+async function get(fileId) {
+  const row = await db.get('SELECT body, layout, source FROM file_search WHERE file_id = ?', [fileId]);
+  if (!row) return null;
+  let layout = null;
+  try {
+    layout = row.layout ? JSON.parse(row.layout) : null;
+  } catch {}
+  return { body: row.body || '', layout, source: row.source || 'text' };
 }
 
 async function index(record) {
   if (!record) return false;
-  if (files.typeOf(record.filename, record.syntax).type !== 'text') {
+  const document = office.supports(record);
+  if (!document && files.typeOf(record.filename, record.syntax).type !== 'text') {
     await remove(record.id);
     return false;
   }
   let body = '';
   try {
-    body = await readText(record);
+    body = document ? await office.textOf(record) : await readText(record);
   } catch (error) {
     log.debug('Text ließ sich nicht für die Suche lesen', { file: record.filename, error });
   }
-  await store(record.id, body);
+  await put(record.id, { body, source: document ? 'office' : 'text' });
   return Boolean(body);
 }
 
@@ -96,9 +119,17 @@ async function backfill(limit = 40) {
     [...text.params, limit]
   );
   for (const row of rows) await index(row);
-  return rows.length;
+  const documents = office.extensions();
+  const missing = await db.all(
+    `SELECT file_data.* FROM file_data LEFT JOIN file_search s ON s.file_id = file_data.id
+     WHERE s.file_id IS NULL AND file_data.deleted_at IS NULL AND (${documents.map(() => 'lower(file_data.filename) LIKE ?').join(' OR ')})
+     ORDER BY file_data.id DESC LIMIT ?`,
+    [...documents.map((ext) => `%${ext}`), 10]
+  );
+  for (const row of missing) await index(row);
+  return rows.length + missing.length;
 }
 
 files.useContentSearch({ enabled, snippets });
 
-module.exports = { enabled, index, indexLater, remove, backfill };
+module.exports = { enabled, index, indexLater, put, get, remove, backfill };

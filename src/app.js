@@ -41,6 +41,14 @@ function createApp() {
   app.use(require('./routes/pwa'));
   app.use(require('./routes/i18n'));
   app.use(express.static(config.paths.public, { maxAge: '7d', index: false }));
+  const drive = require('./routes/dav');
+  app.use(drive.rootProbe);
+  app.use((req, res, next) => {
+    req.language = i18n.detect(req, settings);
+    next();
+  });
+  app.use('/dav', drive);
+  app.use('/up', require('./routes/terminal'));
 
   const json = express.json({ limit: '1mb' });
   const form = express.urlencoded({ extended: false, limit: '1mb' });
@@ -82,6 +90,7 @@ function createApp() {
   app.use(require('./routes/home'));
   app.use(require('./routes/setup'));
   app.use(require('./routes/auth'));
+  app.use(require('./routes/assist'));
   app.use(require('./routes/dashboard'));
   app.use(require('./routes/account'));
   app.use(require('./routes/design'));
@@ -93,7 +102,10 @@ function createApp() {
   app.use(require('./routes/moderation'));
   app.use(require('./routes/requests'));
   app.use(require('./routes/phone'));
+  app.use(require('./routes/guests'));
+  app.use(require('./routes/developer'));
   app.use(require('./routes/comments'));
+  app.use(require('./routes/notifications'));
   const fileRoutes = require('./routes/files');
   app.use(fileRoutes);
   app.use(require('./routes/upload'));

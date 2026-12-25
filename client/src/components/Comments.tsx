@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -15,16 +15,20 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
+import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
+import ReplyRounded from '@mui/icons-material/ReplyRounded';
 import SendRounded from '@mui/icons-material/SendRounded';
+import TimerOutlined from '@mui/icons-material/TimerOutlined';
 import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
-import type { CommentItem, CommentList } from '../lib/types';
+import type { CommentItem, CommentList, CommentMark, CommentMarks } from '../lib/types';
 import { ApiError, deleteComment, errorMessage, fetchComments, hideComment, postComment } from '../lib/api';
-import { formatDateTime, relativeMs } from '../lib/format';
+import { formatDateTime, playTime, relativeMs } from '../lib/format';
 import { mix } from '../lib/color';
 import { rich, t, tn } from '../lib/i18n';
 import { useToast } from './Toaster';
 import { UserAvatar } from './UserAvatar';
+import { useMediaBridge, type MediaPin } from './mediaBridge';
 import { c, ease, radius } from '../theme/tokens';
 
 const MAX_BODY = 2000;
@@ -103,23 +107,54 @@ const SAMPLE: CommentItem[] = [
   },
 ];
 
+function MarkChip({ mark, number, onJump }: { mark: CommentMark; number?: number; onJump: () => void }) {
+  const timed = mark.at !== undefined;
+  const label = timed ? playTime(mark.at || 0) : t('Stelle {number}', { number: number || '' });
+  return (
+    <Chip
+      size="small"
+      icon={timed ? <TimerOutlined /> : <PlaceOutlined />}
+      label={label}
+      onClick={onJump}
+      aria-label={timed ? t('Zu {time} springen', { time: label }) : t('Stelle im Bild zeigen')}
+      sx={{
+        height: 22,
+        fontSize: '0.75rem',
+        fontWeight: 700,
+        bgcolor: mix(c.primary, 14),
+        color: c.primary,
+        '& .MuiChip-icon': { color: 'inherit', fontSize: 15 },
+      }}
+    />
+  );
+}
+
 function Row({
   comment,
   moderate,
   removable,
+  focused,
+  number,
   onHide,
   onRemove,
+  onReply,
+  onJump,
 }: {
   comment: CommentItem;
   moderate: boolean;
   removable: boolean;
+  focused: boolean;
+  number?: number;
   onHide: (hidden: boolean) => void;
   onRemove: () => void;
+  onReply?: () => void;
+  onJump: () => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const actions = moderate || removable;
+  const actions = (moderate || removable) && !comment.removed;
   return (
     <m.li
+      id={`kommentar-${comment.id}`}
       layout
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
@@ -127,21 +162,39 @@ function Row({
       transition={{ duration: 0.24, ease: ease.emphasizedDecelerate }}
       style={{ listStyle: 'none' }}
     >
-      <Box sx={{ display: 'flex', gap: 1.5, py: 1.5, opacity: comment.hidden ? 0.6 : 1 }}>
-        <UserAvatar name={comment.name || '?'} src={comment.avatar} size={36} />
+      <Box
+        sx={{
+          display: 'flex',
+          gap: 1.5,
+          py: comment.parentId ? 1 : 1.5,
+          px: 1,
+          mx: -1,
+          borderRadius: `${radius.md}px`,
+          bgcolor: focused ? mix(c.primary, 10) : 'transparent',
+          transition: 'background-color 300ms',
+          opacity: comment.hidden ? 0.6 : 1,
+        }}
+      >
+        <UserAvatar
+          name={comment.removed ? '–' : comment.name || '?'}
+          src={comment.removed ? null : comment.avatar}
+          size={comment.parentId ? 28 : 36}
+        />
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-            <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
-              {comment.name}
-            </Typography>
-            {comment.byOwner && (
+            {!comment.removed && (
+              <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
+                {comment.name}
+              </Typography>
+            )}
+            {comment.byOwner && !comment.removed && (
               <Chip
                 size="small"
                 label={t('Besitzer')}
                 sx={{ height: 20, fontSize: '0.6875rem', bgcolor: c.secondaryContainer, color: c.onSecondaryContainer }}
               />
             )}
-            {comment.guest && !comment.byOwner && (
+            {comment.guest && !comment.byOwner && !comment.removed && (
               <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {t('Gast')}
               </Typography>
@@ -156,9 +209,31 @@ function Row({
               </Typography>
             )}
           </Box>
-          <Typography variant="body2" sx={{ mt: 0.25, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-            <Body text={comment.body} />
-          </Typography>
+          {comment.removed ? (
+            <Typography variant="body2" sx={{ mt: 0.25, color: 'text.secondary', fontStyle: 'italic' }}>
+              {t('Dieser Kommentar wurde gelöscht.')}
+            </Typography>
+          ) : (
+            <Typography variant="body2" sx={{ mt: 0.25, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              <Body text={comment.body} />
+            </Typography>
+          )}
+          {!comment.removed && (onReply || comment.mark) && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
+              {comment.mark && <MarkChip mark={comment.mark} number={number} onJump={onJump} />}
+              {onReply && (
+                <Button
+                  size="small"
+                  startIcon={<ReplyRounded />}
+                  onClick={onReply}
+                  aria-label={t('{name} antworten', { name: comment.name })}
+                  sx={{ minHeight: 28, py: 0, px: 1, ml: comment.mark ? 0 : -1 }}
+                >
+                  {t('Antworten')}
+                </Button>
+              )}
+            </Box>
+          )}
         </Box>
         {actions && (
           <>
@@ -204,6 +279,171 @@ function Row({
   );
 }
 
+const NAME_KEY = 'ms-comment-name';
+
+function readName() {
+  try {
+    return localStorage.getItem(NAME_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveName(name: string) {
+  try {
+    localStorage.setItem(NAME_KEY, name);
+  } catch {
+    return;
+  }
+}
+
+function Composer({
+  base,
+  list,
+  parent = null,
+  onPosted,
+  onCancel,
+}: {
+  base: string;
+  list: CommentList;
+  parent?: CommentItem | null;
+  onPosted: (comment: CommentItem, total: number, token: string | null) => void;
+  onCancel?: () => void;
+}) {
+  const toast = useToast();
+  const bridge = useMediaBridge();
+  const [body, setBody] = useState('');
+  const [name, setName] = useState(readName);
+  const field = useRef<HTMLTextAreaElement | null>(null);
+  const [website, setWebsite] = useState('');
+  const [mark, setMark] = useState<CommentMark | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
+  const errorFor = (field: string) => (fieldError && fieldError.field === field ? fieldError.message : '');
+  const marks: CommentMarks = list.marks || null;
+  const markable = Boolean(!parent && bridge && (marks === 'image' || ((marks === 'video' || marks === 'audio') && bridge.mounted)));
+
+  const submit = async (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!body.trim() || busy) return;
+    setBusy(true);
+    setFieldError(null);
+    try {
+      const result = await postComment(base, {
+        body,
+        name: list.needsName ? name : undefined,
+        website,
+        parentId: parent ? parent.id : null,
+        mark,
+      });
+      if (list.needsName) saveName(name.trim());
+      setBody('');
+      setMark(null);
+      onPosted(result.comment, result.total, result.token);
+    } catch (failure) {
+      if (failure instanceof ApiError && (failure.field === 'body' || failure.field === 'name')) {
+        setFieldError({ field: failure.field, message: failure.message });
+      } else toast(errorMessage(failure), { variant: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addMark = () => {
+    if (!bridge) return;
+    if (marks === 'image') {
+      bridge.pick((point) => {
+        if (point) setMark(point);
+        field.current?.focus();
+      });
+    } else setMark({ at: Math.round(bridge.now() * 10) / 10 });
+  };
+
+  return (
+    <Box component="form" onSubmit={submit} sx={{ display: 'grid', gap: 1.25, mt: 1, position: 'relative' }}>
+      {list.needsName && (
+        <TextField
+          size="small"
+          label={t('Dein Name')}
+          value={name}
+          onChange={(event) => {
+            setName(event.target.value);
+            if (fieldError?.field === 'name') setFieldError(null);
+          }}
+          error={Boolean(errorFor('name'))}
+          helperText={errorFor('name') || undefined}
+          autoComplete="nickname"
+          slotProps={{ htmlInput: { maxLength: 60 } }}
+          sx={{ maxWidth: 320 }}
+        />
+      )}
+      <Box
+        component="input"
+        type="text"
+        name="website"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden
+        value={website}
+        onChange={(event) => setWebsite((event.target as HTMLInputElement).value)}
+        sx={{ position: 'absolute', left: '-10000px', width: 1, height: 1, opacity: 0 }}
+      />
+      <TextField
+        label={parent ? t('Antwort an {name}', { name: parent.name }) : t('Kommentar')}
+        value={body}
+        inputRef={field}
+        autoFocus={Boolean(parent)}
+        onChange={(event) => {
+          setBody(event.target.value);
+          if (fieldError?.field === 'body') setFieldError(null);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) void submit();
+        }}
+        multiline
+        minRows={2}
+        maxRows={8}
+        fullWidth
+        error={Boolean(errorFor('body'))}
+        helperText={
+          errorFor('body') || (body.length > MAX_BODY - 200 ? t('{count} von {max} Zeichen', { count: body.length, max: MAX_BODY }) : ' ')
+        }
+        slotProps={{ htmlInput: { maxLength: MAX_BODY } }}
+      />
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        <Button
+          type="submit"
+          variant="contained"
+          disabled={busy || !body.trim() || (list.needsName && !name.trim())}
+          startIcon={busy ? <CircularProgress size={16} color="inherit" /> : <SendRounded />}
+        >
+          {parent ? t('Antworten') : t('Senden')}
+        </Button>
+        {onCancel && <Button onClick={onCancel}>{t('Abbrechen')}</Button>}
+        {markable &&
+          (mark ? (
+            <Chip
+              icon={mark.at !== undefined ? <TimerOutlined /> : <PlaceOutlined />}
+              label={mark.at !== undefined ? t('Bei {time}', { time: playTime(mark.at) }) : t('Stelle markiert')}
+              onDelete={() => setMark(null)}
+              color="primary"
+              variant="outlined"
+            />
+          ) : (
+            <Button startIcon={marks === 'image' ? <PlaceOutlined /> : <TimerOutlined />} onClick={addMark}>
+              {marks === 'image' ? t('Stelle markieren') : t('Zeitpunkt anhängen')}
+            </Button>
+          ))}
+        {list.needsName && !parent && (
+          <Typography variant="caption" sx={{ color: 'text.secondary', flexBasis: '100%' }}>
+            {t('Löschen kannst du deinen Kommentar 24 Stunden lang in diesem Browser.')}
+          </Typography>
+        )}
+      </Box>
+    </Box>
+  );
+}
+
 export function Comments({
   base,
   sample = false,
@@ -220,12 +460,9 @@ export function Comments({
   const toast = useToast();
   const [data, setData] = useState<CommentList | null>(null);
   const [failed, setFailed] = useState('');
-  const [body, setBody] = useState('');
-  const [name, setName] = useState('');
-  const [website, setWebsite] = useState('');
-  const [busy, setBusy] = useState(false);
   const [older, setOlder] = useState(false);
-  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
+  const [replyTo, setReplyTo] = useState<CommentItem | null>(null);
+  const bridge = useMediaBridge();
   const [tokens, setTokens] = useState<Tokens>(() => (sample ? {} : readTokens()));
   const onTotalRef = useRef(onTotal);
   onTotalRef.current = onTotal;
@@ -259,6 +496,32 @@ export function Comments({
     };
   }, [base, sample]);
 
+  const comments = data ? data.comments : null;
+  const pins = useMemo(() => {
+    const list: MediaPin[] = [];
+    let number = 0;
+    for (const comment of comments || []) {
+      if (!comment.mark || comment.hidden || comment.removed) continue;
+      const { at, x, y } = comment.mark;
+      const point = x !== undefined && y !== undefined ? { x, y } : undefined;
+      if (point) number += 1;
+      list.push({ id: comment.id, number, name: comment.name, body: comment.body, point, at });
+    }
+    return list;
+  }, [comments]);
+  const setPins = bridge?.setPins;
+  useEffect(() => {
+    if (!setPins || sample) return undefined;
+    setPins(pins);
+    return () => setPins([]);
+  }, [pins, setPins, sample]);
+
+  const focus = bridge?.focus ?? null;
+  useEffect(() => {
+    if (focus === null) return;
+    document.getElementById(`kommentar-${focus}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [focus]);
+
   if (failed) return <Alert severity="warning">{failed}</Alert>;
   if (!data) {
     return (
@@ -276,7 +539,7 @@ export function Comments({
   };
 
   const loadOlder = async () => {
-    const first = data.comments[0];
+    const first = data.comments.find((comment) => !comment.parentId);
     if (!first) return;
     setOlder(true);
     try {
@@ -289,27 +552,19 @@ export function Comments({
     }
   };
 
-  const submit = async (event?: FormEvent) => {
-    event?.preventDefault();
-    if (!body.trim() || busy) return;
-    setBusy(true);
-    setFieldError(null);
-    try {
-      const result = await postComment(base, { body, name: data.needsName ? name : undefined, website });
-      setBody('');
-      update({ comments: [...data.comments, result.comment], total: result.total });
-      if (result.token) {
-        const next = { ...readTokens(), [String(result.comment.id)]: { token: result.token, at: Date.now() } };
-        writeTokens(next);
-        setTokens(next);
-      }
-    } catch (failure) {
-      if (failure instanceof ApiError && (failure.field === 'body' || failure.field === 'name')) {
-        setFieldError({ field: failure.field, message: failure.message });
-      } else toast(errorMessage(failure), { variant: 'error' });
-    } finally {
-      setBusy(false);
-    }
+  const posted = (comment: CommentItem, total: number, token: string | null) => {
+    update({ comments: [...data.comments, comment], total });
+    setReplyTo(null);
+    if (!token) return;
+    const next = { ...readTokens(), [String(comment.id)]: { token, at: Date.now() } };
+    writeTokens(next);
+    setTokens(next);
+  };
+
+  const jump = (comment: CommentItem) => {
+    if (!bridge || !comment.mark) return;
+    if (comment.mark.at !== undefined) bridge.seek(comment.mark.at);
+    bridge.setFocus(comment.id);
   };
 
   const hide = async (comment: CommentItem, hidden: boolean) => {
@@ -327,9 +582,11 @@ export function Comments({
   const remove = async (comment: CommentItem) => {
     try {
       const stored = tokens[String(comment.id)];
-      await deleteComment(comment.id, stored ? stored.token : null);
+      const result = await deleteComment(comment.id, stored ? stored.token : null);
       update({
-        comments: data.comments.filter((entry) => entry.id !== comment.id),
+        comments: result.kept
+          ? data.comments.map((entry) => (entry.id === comment.id ? { ...entry, removed: true, body: '', mark: null } : entry))
+          : data.comments.filter((entry) => entry.id !== comment.id && entry.parentId !== comment.id),
         total: comment.hidden ? data.total : Math.max(0, data.total - 1),
       });
       if (stored) {
@@ -344,7 +601,23 @@ export function Comments({
     }
   };
 
-  const errorFor = (field: string) => (fieldError && fieldError.field === field ? fieldError.message : '');
+  const roots = data.comments.filter((comment) => !comment.parentId);
+  const repliesOf = (id: number) => data.comments.filter((comment) => comment.parentId === id);
+  const numberOf = (id: number) => pins.find((pin) => pin.id === id && pin.point)?.number;
+  const row = (comment: CommentItem, root: CommentItem) => (
+    <Row
+      key={comment.id}
+      comment={comment}
+      moderate={data.moderate}
+      focused={focus === comment.id}
+      number={numberOf(comment.id)}
+      removable={!sample && (comment.mine || comment.deletable || data.moderate || Boolean(comment.guest && tokens[String(comment.id)]))}
+      onHide={(hidden) => void hide(comment, hidden)}
+      onRemove={() => void remove(comment)}
+      onReply={data.canPost && !root.removed && !root.hidden ? () => setReplyTo(comment) : undefined}
+      onJump={() => jump(comment)}
+    />
+  );
   const signIn = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
 
   return (
@@ -372,18 +645,26 @@ export function Comments({
       {data.comments.length > 0 ? (
         <Box component="ul" sx={{ m: 0, p: 0, '& > li + li': { borderTop: `1px solid ${mix(c.outlineVariant, 70)}` } }} aria-live="polite">
           <AnimatePresence initial={false}>
-            {data.comments.map((comment) => (
-              <Row
-                key={comment.id}
-                comment={comment}
-                moderate={data.moderate}
-                removable={
-                  !sample && (comment.mine || comment.deletable || data.moderate || Boolean(comment.guest && tokens[String(comment.id)]))
-                }
-                onHide={(hidden) => void hide(comment, hidden)}
-                onRemove={() => void remove(comment)}
-              />
-            ))}
+            {roots.map((root) => {
+              const replies = repliesOf(root.id);
+              const answering = replyTo && (replyTo.id === root.id || replyTo.parentId === root.id);
+              if (!replies.length && !answering) return row(root, root);
+              return (
+                <m.li key={root.id} layout style={{ listStyle: 'none' }}>
+                  <Box component="ul" sx={{ m: 0, p: 0 }}>
+                    {row(root, root)}
+                  </Box>
+                  <Box sx={{ ml: { xs: 2.5, sm: 5 }, pl: { xs: 1.5, sm: 2 }, mb: 1, borderLeft: `2px solid ${mix(c.outlineVariant, 80)}` }}>
+                    {replies.length > 0 && (
+                      <Box component="ul" aria-label={t('Antworten')} sx={{ m: 0, p: 0 }}>
+                        <AnimatePresence initial={false}>{replies.map((reply) => row(reply, root))}</AnimatePresence>
+                      </Box>
+                    )}
+                    {answering && <Composer base={base} list={data} parent={replyTo} onPosted={posted} onCancel={() => setReplyTo(null)} />}
+                  </Box>
+                </m.li>
+              );
+            })}
           </AnimatePresence>
         </Box>
       ) : (
@@ -391,73 +672,7 @@ export function Comments({
           {data.canPost ? t('Noch keine Kommentare. Schreib den ersten.') : t('Noch keine Kommentare.')}
         </Typography>
       )}
-      {data.canPost && (
-        <Box component="form" onSubmit={submit} sx={{ display: 'grid', gap: 1.25, mt: 1, position: 'relative' }}>
-          {data.needsName && (
-            <TextField
-              size="small"
-              label={t('Dein Name')}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-                if (fieldError?.field === 'name') setFieldError(null);
-              }}
-              error={Boolean(errorFor('name'))}
-              helperText={errorFor('name') || undefined}
-              autoComplete="nickname"
-              slotProps={{ htmlInput: { maxLength: 60 } }}
-              sx={{ maxWidth: 320 }}
-            />
-          )}
-          <Box
-            component="input"
-            type="text"
-            name="website"
-            tabIndex={-1}
-            autoComplete="off"
-            aria-hidden
-            value={website}
-            onChange={(event) => setWebsite((event.target as HTMLInputElement).value)}
-            sx={{ position: 'absolute', left: '-10000px', width: 1, height: 1, opacity: 0 }}
-          />
-          <TextField
-            label={t('Kommentar')}
-            value={body}
-            onChange={(event) => {
-              setBody(event.target.value);
-              if (fieldError?.field === 'body') setFieldError(null);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) void submit();
-            }}
-            multiline
-            minRows={2}
-            maxRows={8}
-            fullWidth
-            error={Boolean(errorFor('body'))}
-            helperText={
-              errorFor('body') ||
-              (body.length > MAX_BODY - 200 ? t('{count} von {max} Zeichen', { count: body.length, max: MAX_BODY }) : ' ')
-            }
-            slotProps={{ htmlInput: { maxLength: MAX_BODY } }}
-          />
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-            <Button
-              type="submit"
-              variant="contained"
-              disabled={busy || !body.trim() || (data.needsName && !name.trim())}
-              startIcon={busy ? <CircularProgress size={16} color="inherit" /> : <SendRounded />}
-            >
-              {t('Senden')}
-            </Button>
-            {data.needsName && (
-              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                {t('Löschen kannst du deinen Kommentar 24 Stunden lang in diesem Browser.')}
-              </Typography>
-            )}
-          </Box>
-        </Box>
-      )}
+      {data.canPost && !replyTo && <Composer base={base} list={data} onPosted={posted} />}
       {data.signInToPost && (
         <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
           {rich('{link}, um zu kommentieren.', {

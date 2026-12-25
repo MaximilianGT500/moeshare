@@ -11,6 +11,7 @@ const logger = require('./logger');
 const { removeLocation } = require('./geotags');
 const { filePaths, baseNameOf, extensionOf } = require('./storage');
 const similarity = require('./similarity');
+const stills = require('./stills');
 
 const log = logger.scope('media');
 
@@ -145,7 +146,12 @@ function parseMetadata(text) {
 async function audioInfo(file) {
   const { code, stdout, stderr } = await capture(['-i', file, '-f', 'ffmetadata', '-'], { timeoutMs: 30000 });
   if (code !== 0 && !stdout) throw new Error(lastLine(stderr));
-  return { tags: parseMetadata(stdout), cover: /Stream #\d+:\d+.*?Video:.*\(attached pic\)/.test(stderr) };
+  const duration = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
+  return {
+    tags: parseMetadata(stdout),
+    cover: /Stream #\d+:\d+.*?Video:.*\(attached pic\)/.test(stderr),
+    duration: duration ? seconds(duration[1], duration[2], duration[3]) : 0,
+  };
 }
 
 const COVER_FILTER = "scale='min(640,iw)':'min(640,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2";
@@ -319,6 +325,113 @@ async function cutVideo(source, target, { start, end, audio = true, onProgress }
   if (code !== 0) throw new Error(lastLine(stderr));
 }
 
+const HEIGHT_FOR = [
+  [2600000, 1080],
+  [1300000, 720],
+  [650000, 480],
+  [320000, 360],
+  [0, 240],
+];
+
+function tempoFilter(speed) {
+  const parts = [];
+  let rest = speed;
+  while (rest > 2) {
+    parts.push('atempo=2');
+    rest /= 2;
+  }
+  while (rest < 0.5) {
+    parts.push('atempo=0.5');
+    rest /= 0.5;
+  }
+  parts.push(`atempo=${rest.toFixed(4)}`);
+  return parts.join(',');
+}
+
+function convertPlan({ duration, height, targetBytes, maxHeight, audio }) {
+  if (!targetBytes) return { height: Math.min(height || 1080, maxHeight || height || 1080), audioRate: audio ? 160000 : 0, videoRate: 0 };
+  const total = (targetBytes * 8 * 0.955) / Math.max(0.2, duration);
+  const audioRate = !audio ? 0 : total > 1200000 ? 128000 : total > 500000 ? 96000 : total > 220000 ? 64000 : 40000;
+  const videoRate = Math.floor(total - audioRate);
+  const fitting = HEIGHT_FOR.find(([rate]) => videoRate >= rate)[1];
+  return { height: Math.min(height || 1080, maxHeight || 2160, maxHeight ? 2160 : fitting), audioRate, videoRate };
+}
+
+async function convertVideo(source, target, { info, targetBytes = 0, maxHeight = 0, mute = false, speed = 1, onProgress = () => {} }) {
+  const duration = info.duration / speed;
+  const audio = Boolean(info.audioCodec) && !mute;
+  const plan = convertPlan({ duration, height: info.height, targetBytes, maxHeight, audio });
+  const filters = [`scale=-2:'min(${plan.height},ih)':flags=lanczos`, 'format=yuv420p'];
+  if (speed !== 1) filters.push(`setpts=PTS/${speed}`);
+  const sound = audio
+    ? [
+        '-map',
+        '0:a:0?',
+        ...(speed !== 1 ? ['-af', tempoFilter(speed)] : []),
+        '-c:a',
+        'aac',
+        '-b:a',
+        String(plan.audioRate),
+        '-ac',
+        plan.audioRate < 64000 ? '1' : '2',
+      ]
+    : ['-an'];
+  const common = ['-y', '-i', source, '-map', '0:v:0', '-vf', filters.join(','), ...(info.frameRate > 61 ? ['-r', '60'] : [])];
+  const finish = ['-map_metadata', '-1', '-sn', '-dn', '-movflags', '+faststart', '-f', 'mp4', target];
+  const step = async (args, from, share) => {
+    const { code, stderr } = await ffmpeg(args, { duration, onProgress: (value) => onProgress(from + value * share) });
+    if (code !== 0) throw new Error(lastLine(stderr));
+  };
+  if (!targetBytes) {
+    await step([...common, ...sound, '-c:v', 'libx264', '-preset', 'fast', '-crf', '23', '-profile:v', 'high', ...finish], 0, 1);
+    return plan;
+  }
+  const log = `${target}.pass`;
+  let rate = plan.videoRate;
+  try {
+    for (let round = 0; round < 2; round += 1) {
+      const video = [
+        '-c:v',
+        'libx264',
+        '-preset',
+        'fast',
+        '-b:v',
+        String(rate),
+        '-maxrate',
+        String(Math.floor(rate * 1.6)),
+        '-bufsize',
+        String(rate * 2),
+        '-passlogfile',
+        log,
+      ];
+      await step([...common, '-an', ...video, '-pass', '1', '-f', 'null', '-'], round * 0.9, round ? 0.04 : 0.4);
+      await step([...common, ...sound, ...video, '-pass', '2', ...finish], round ? 0.94 : 0.4, round ? 0.06 : 0.5);
+      const { size } = await fsp.stat(target);
+      if (size <= targetBytes) break;
+      rate = Math.floor(rate * (targetBytes / size) * 0.96);
+    }
+  } finally {
+    await Promise.all(['', '-0.log', '-0.log.mbtree'].map((suffix) => fsp.rm(`${log}${suffix}`, { force: true })));
+  }
+  return plan;
+}
+
+async function extractSound(source, target, { duration = 0, onProgress } = {}) {
+  const { code, stderr } = await ffmpeg(
+    ['-y', '-i', source, '-map', '0:a:0', '-vn', '-sn', '-dn', '-map_metadata', '0', '-c:a', 'libmp3lame', '-q:a', '2', target],
+    { onProgress, duration }
+  );
+  if (code !== 0) throw new Error(lastLine(stderr));
+}
+
+async function speechTrack(source, target, { duration = 0, onProgress } = {}) {
+  const { code, stderr } = await ffmpeg(
+    ['-y', '-i', source, '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', target],
+    { onProgress, duration }
+  );
+  if (code !== 0) throw new Error(lastLine(stderr));
+}
+
 async function makeGif(source, target, { start, end, fps = 15, width = 480, onProgress }) {
   const length = Math.max(0.05, end - start);
   const filter = `[0:v]fps=${fps},${SQUARE_PIXELS},scale='min(${width},iw)':-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`;
@@ -329,8 +442,10 @@ async function makeGif(source, target, { start, end, fps = 15, width = 480, onPr
   if (code !== 0) throw new Error(lastLine(stderr));
 }
 
-async function imagePreview(source, target) {
-  await sharp(source, { failOn: 'none' }).rotate().webp({ quality: 50 }).toFile(target);
+async function imagePreview(source, target, { quality = 50, maxSide = 0 } = {}) {
+  let pipeline = sharp(source, { failOn: 'none' }).rotate();
+  if (maxSide) pipeline = pipeline.resize({ width: maxSide, height: maxSide, fit: 'inside', withoutEnlargement: true });
+  await pipeline.webp({ quality }).toFile(target);
 }
 
 async function imageSize(file) {
@@ -427,6 +542,7 @@ function parseVideoInfo(stderr) {
     codec: null,
     profile: null,
     pixelFormat: null,
+    projection: /spherical: *equirectangular/i.test(stderr) ? 'equirect' : null,
     audioCodec: audio ? ((/Audio: ([a-z0-9_]+)/i.exec(audio) || [])[1] || '').toLowerCase() || null : null,
   };
   if (!video) return info;
@@ -437,6 +553,8 @@ function parseVideoInfo(stderr) {
     info.profile = head[2] || null;
     info.pixelFormat = head[3].toLowerCase();
   }
+  const rate = /,\s*(\d+(?:\.\d+)?)\s*fps/.exec(line);
+  info.frameRate = rate ? Number(rate[1]) : 0;
   const size = /Video:.*?[\s,](\d{2,5})x(\d{2,5})\b/.exec(line);
   if (!size) return info;
   let [width, height] = [Number(size[1]), Number(size[2])];
@@ -802,17 +920,27 @@ async function analyze(username, filename, type, options) {
   };
 
   if (type === 'image') {
-    if (options.preview) await attempt('Vorschau', () => imagePreview(paths.file, paths.preview));
-    Object.assign(result, await attempt('Auflösung', () => imageSize(paths.file)));
-    if (options.dominantColor) result.dominantColor = (await attempt('Farbe', () => accentColor(paths.file))) || result.dominantColor;
-    result.phash = await similarity.differenceHash(fs.existsSync(paths.preview) ? paths.preview : paths.file).catch(() => '');
-    const colors = await palette(fs.existsSync(paths.preview) ? paths.preview : paths.file).catch(() => null);
+    const ext = extensionOf(filename);
+    const source = stills.special(ext) ? await attempt('Umwandeln', () => stills.source(paths.file, ext)) : paths.file;
+    const plain = stills.browserReady(ext);
+    if (source && (options.preview || !plain)) {
+      await attempt('Vorschau', () => imagePreview(source, paths.preview, plain ? {} : { quality: 82, maxSide: 4096 }));
+    }
+    if (source) Object.assign(result, await attempt('Auflösung', () => imageSize(source)));
+    if (source && options.dominantColor) result.dominantColor = (await attempt('Farbe', () => accentColor(source))) || result.dominantColor;
+    const small = fs.existsSync(paths.preview) ? paths.preview : source;
+    result.phash = small ? await similarity.differenceHash(small).catch(() => '') : '';
+    const colors = small ? await palette(small).catch(() => null) : null;
     result.palette = colors && colors.length ? colors.join(',') : '';
   }
 
   if (type === 'video' && ffmpegPath) {
     info = await attempt('Auflösung', () => videoInfo(paths.file));
-    if (info) Object.assign(result, { width: info.width, height: info.height });
+    if (info) {
+      Object.assign(result, { width: info.width, height: info.height });
+      result.durationMs = Math.round(info.duration * 1000);
+      result.projection = info.projection || '';
+    }
     const poster = options.preview && (await attempt('Vorschau', () => videoPoster(paths.file, paths.poster, info))) !== null;
     if (poster && options.dominantColor)
       result.dominantColor = (await attempt('Farbe', () => accentColor(paths.poster))) || result.dominantColor;
@@ -829,6 +957,7 @@ async function analyze(username, filename, type, options) {
     let cover = false;
     if (details && details.cover && options.preview) cover = (await attempt('Cover', () => audioCover(paths.file, paths.poster))) === true;
     result.audio = JSON.stringify({ ...(details ? details.tags : {}), cover });
+    if (details) result.durationMs = Math.round(details.duration * 1000);
     if (cover && options.dominantColor)
       result.dominantColor = (await attempt('Farbe', () => accentColor(paths.poster))) || result.dominantColor;
     if (cover) {
@@ -845,6 +974,11 @@ module.exports = {
   ffmpegVersion: detected ? detected.version : null,
   probe,
   cutVideo,
+  convertPlan,
+  convertVideo,
+  extractSound,
+  queued,
+  speechTrack,
   makeGif,
   analyze,
   waveformOf,

@@ -14,6 +14,8 @@ const { extensionOf, baseNameOf, userDirs, isSafeFilename, filePaths, ensureUser
 const similarity = require('../lib/similarity');
 const exif = require('../lib/exif');
 const media = require('../lib/media');
+const stills = require('../lib/stills');
+const kinds = require('../lib/previewKinds');
 const settings = require('./settingsService');
 const storage = require('./storageService');
 const domains = require('./domainService');
@@ -177,21 +179,32 @@ function viewPathOf(record, host = null) {
   return personal ? `/${personal}/${displayPath(slug)}` : `/view/${displayPath(slug)}`;
 }
 
+const needsSession = (record) =>
+  Boolean(
+    Number(record.restricted) || record.password_hash || record.max_views || (record.publish_at && Number(record.publish_at) > Date.now())
+  );
+
 function urlsFor(record, { domain = null } = {}) {
   const base = settings.get('site.baseUrl');
-  const host = hostFor(record, domain);
+  const host = Number(record.restricted) ? base : hostFor(record, domain);
+  const inner = needsSession(record) ? base : host;
   const { type } = typeOf(record.filename, record.syntax);
   const covered = type === 'video' || (type === 'audio' && storage.hasVariant(record, 'poster'));
   const chosen = covered && record.poster_ms !== null && record.poster_ms !== undefined ? `?v=${Math.abs(Number(record.poster_ms))}` : '';
   const preview = covered ? `${baseNameOf(record.filename)}.jpg${chosen}` : record.filename;
   const slug = record.slug || record.filename;
   const web = type === 'video' && storage.hasVariant(record, 'web');
+  const direct = `${host}/uploads/${record.username}/${record.filename}`;
   return {
     view: `${host}${viewPathOf(record, host)}`,
-    direct: `${host}/uploads/${record.username}/${record.filename}`,
-    playback: web ? `${host}/uploads/${record.username}/web/${baseNameOf(record.filename)}.mp4` : null,
+    direct,
+    display:
+      type === 'image' && !stills.browserReady(extensionOf(record.filename))
+        ? `${inner}/uploads/${record.username}/preview/${preview}`
+        : `${inner}/uploads/${record.username}/${record.filename}`,
+    playback: web ? `${inner}/uploads/${record.username}/web/${baseNameOf(record.filename)}.mp4` : null,
     download: `${host}/download/${displayPath(slug)}`,
-    preview: `${host}/uploads/${record.username}/preview/${preview}`,
+    preview: `${inner}/uploads/${record.username}/preview/${preview}`,
     delete: `${base}/delete/${displayPath(slug)}`,
   };
 }
@@ -201,6 +214,7 @@ function protectionOf(record) {
     password: Boolean(record.password_hash),
     maxViews: record.max_views || null,
     expiresAt: record.expires_at ? Number(record.expires_at) : null,
+    private: Boolean(Number(record.restricted)),
   };
 }
 
@@ -285,6 +299,11 @@ const toFile = (row, tags = [], domain = null) => ({
   audio: audioOf(row.audio_meta),
   palette: paletteOf(row.palette),
   poster: posterOf(row),
+  durationMs: Number(row.duration_ms) > 0 ? Number(row.duration_ms) : null,
+  projection: row.projection || null,
+  office: kinds.officeKind(row.filename, row.size_bytes),
+  model: kinds.modelFormat(row.filename, row.size_bytes),
+  recognized: row.recognized === 'text',
   comments: row.comments === null || row.comments === undefined ? null : Boolean(Number(row.comments)),
   retentionAt: row.retention_at && row.expires_at ? Number(row.expires_at) : null,
   ...protectionOf(row),
@@ -337,7 +356,7 @@ async function commentCounts(ids) {
   const wanted = [...new Set(ids.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
   if (!wanted.length) return new Map();
   const rows = await db.all(
-    `SELECT ref_id, COUNT(*) AS total FROM comments WHERE kind = 'f' AND hidden_at IS NULL AND ref_id IN (${wanted.map(() => '?').join(', ')}) GROUP BY ref_id`,
+    `SELECT ref_id, COUNT(*) AS total FROM comments WHERE kind = 'f' AND hidden_at IS NULL AND body <> '' AND ref_id IN (${wanted.map(() => '?').join(', ')}) GROUP BY ref_id`,
     wanted
   );
   return new Map(rows.map((row) => [Number(row.ref_id), Number(row.total) || 0]));
@@ -468,7 +487,7 @@ function listForUser(
   const decorate = content
     ? (rows) =>
         contentSearch.snippets(
-          rows.filter((row) => typeOf(row.filename, row.syntax).type === 'text').map((row) => Number(row.id)),
+          rows.map((row) => Number(row.id)),
           search
         )
     : null;
@@ -632,12 +651,11 @@ async function remoteCopy(row) {
   return storage.readRemote(`${row.username}/${row.filename}`);
 }
 
-async function cameraOf(row) {
-  const { file } = filePaths(row.username, row.filename);
-  if (fs.existsSync(file)) return exif.read(file);
-  const copy = await remoteCopy(row);
-  return copy ? exif.read(copy) : null;
-}
+const cameraOf = (row) =>
+  withLocalCopy(row, async (source) => {
+    const details = await stills.inspect(source, extensionOf(row.filename));
+    return details.camera;
+  });
 
 async function measurePeaks(row) {
   const { file } = filePaths(row.username, row.filename);
@@ -765,8 +783,54 @@ async function backfillMedia({ images = 40, audio = 3 } = {}) {
       row.id,
     ]);
   }
-  if (photos.length || tracks.length || sounds.length || tints.length) cache.clear();
-  return { cameras: photos.length, waveforms: tracks.length, audio: sounds.length, palettes: tints.length };
+  const details = await backfillDetails();
+  if (photos.length || tracks.length || sounds.length || tints.length || details.images || details.clips) cache.clear();
+  return { cameras: photos.length, waveforms: tracks.length, audio: sounds.length, palettes: tints.length, ...details };
+}
+
+async function adoptForeign(row) {
+  const { result } = await media.analyze(row.username, row.filename, 'image', {
+    preview: true,
+    dominantColor: settings.get('uploads.dominantColor'),
+  });
+  ensureUserDirs(row.username);
+  await update(row.username, row.filename, { ...result, colorFamily: similarity.familyOf(result.dominantColor) });
+}
+
+async function backfillDetails({ images = 60, clips = 10 } = {}) {
+  const image = typeFilter('image');
+  const photos = await db.all(
+    `SELECT * FROM file_data WHERE projection IS NULL AND deleted_at IS NULL AND ${image.sql} ORDER BY id DESC LIMIT ?`,
+    [...image.params, images]
+  );
+  for (const row of photos) {
+    const { file } = filePaths(row.username, row.filename);
+    const ext = extensionOf(row.filename);
+    let projection = '';
+    if (fs.existsSync(file)) {
+      if (!stills.browserReady(ext) && !Number(row.resolution_width)) {
+        await adoptForeign(row).catch((error) => log.debug('Bild nicht umgewandelt', { file: row.filename, error }));
+      }
+      const details = await stills.inspect(file, ext).catch(() => null);
+      projection = (details && details.projection) || '';
+    }
+    await db.run('UPDATE file_data SET projection = ? WHERE id = ? AND projection IS NULL', [projection, row.id]);
+  }
+  if (!media.ffmpegAvailable) return { images: photos.length, clips: 0 };
+  const sound = typeFilter('audio');
+  const moving = typeFilter('video');
+  const timed = await db.all(
+    `SELECT id, username, filename, storage, size_bytes FROM file_data WHERE duration_ms IS NULL AND deleted_at IS NULL AND (${sound.sql} OR ${moving.sql}) ORDER BY id DESC LIMIT ?`,
+    [...sound.params, ...moving.params, clips]
+  );
+  for (const row of timed) {
+    const info = await withLocalCopy(row, (source) => media.probe(source)).catch(() => null);
+    await db.run('UPDATE file_data SET duration_ms = ? WHERE id = ? AND duration_ms IS NULL', [
+      info ? Math.round(info.duration * 1000) : 0,
+      row.id,
+    ]);
+  }
+  return { images: photos.length, clips: timed.length };
 }
 
 const UNSEEN_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
@@ -845,6 +909,7 @@ function listListed(username, { page = 1, limit = 30, now = Date.now(), domain =
       'blocked_at IS NULL',
       'password_hash IS NULL',
       'max_views IS NULL',
+      'restricted = 0',
       '(expires_at IS NULL OR expires_at > ?)',
       '(publish_at IS NULL OR publish_at <= ?)',
     ],
@@ -952,6 +1017,8 @@ async function insert({
   scanStatus = null,
   version = 1,
   exif = null,
+  projection = null,
+  restricted = false,
 }) {
   const id = await db.insertRow('file_data', {
     username,
@@ -981,18 +1048,26 @@ async function insert({
     version,
     version_at: createdAt.getTime(),
     exif,
+    projection,
+    restricted: restricted ? Math.floor(Date.now() / 1000) : 0,
   });
   cache.clear();
   return findById(id);
 }
 
-async function update(username, filename, { dominantColor, width, height, phash, colorFamily, waveform, palette, audio }) {
+async function update(
+  username,
+  filename,
+  { dominantColor, width, height, phash, colorFamily, waveform, palette, audio, durationMs, projection }
+) {
   const fields = { dominant_color: dominantColor, resolution_width: width, resolution_height: height };
   if (phash !== undefined) fields.phash = phash;
   if (colorFamily !== undefined) fields.color_family = colorFamily;
   if (waveform !== undefined) fields.waveform = Array.isArray(waveform) ? JSON.stringify(waveform) : waveform;
   if (palette !== undefined) fields.palette = palette;
   if (audio !== undefined) fields.audio_meta = audio;
+  if (durationMs !== undefined) fields.duration_ms = durationMs;
+  if (projection !== undefined) fields.projection = projection;
   const columns = Object.keys(fields);
   await db.run(`UPDATE file_data SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE username = ? AND filename = ?`, [
     ...columns.map((column) => fields[column]),
@@ -1031,6 +1106,7 @@ async function forget(record) {
     await tx.run("DELETE FROM comments WHERE kind = 'f' AND ref_id = ?", [record.id]);
     await tx.run('DELETE FROM file_versions WHERE file_id = ?', [record.id]);
     await tx.run('DELETE FROM file_search WHERE file_id = ?', [record.id]);
+    await tx.run('DELETE FROM share_links WHERE file_id = ?', [record.id]);
     await tx.run("DELETE FROM redirects WHERE kind = 'file' AND target_id = ?", [record.id]);
     await tx.run('UPDATE albums SET cover_file_id = NULL WHERE cover_file_id = ?', [record.id]);
     await tx.run("DELETE FROM stats_daily WHERE kind = 'f' AND ref_id = ?", [record.id]);
@@ -1168,6 +1244,7 @@ async function removeAllForUser(username) {
     await tx.run(`DELETE FROM comments WHERE kind = 'f' AND ref_id IN (${own})`, [username]);
     await tx.run(`DELETE FROM file_versions WHERE file_id IN (${own})`, [username]);
     await tx.run(`DELETE FROM file_search WHERE file_id IN (${own})`, [username]);
+    await tx.run(`DELETE FROM share_links WHERE file_id IN (${own})`, [username]);
     await tx.run(`DELETE FROM redirects WHERE kind = 'file' AND target_id IN (${own})`, [username]);
     await tx.run(`UPDATE albums SET cover_file_id = NULL WHERE cover_file_id IN (${own})`, [username]);
     await tx.run(`DELETE FROM stats_daily WHERE kind = 'f' AND ref_id IN (${own})`, [username]);
@@ -1440,7 +1517,6 @@ module.exports = {
   TEXT_SYNTAX,
   LIVE,
   typeOf,
-  typeFilter,
   typeFilter,
   useContentSearch,
   versionRows,

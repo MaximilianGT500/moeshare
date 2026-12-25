@@ -1,6 +1,6 @@
 'use strict';
 
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const i18n = require('./i18n');
 
 const TOO_MANY = 'Zu viele Versuche. Warte ein paar Minuten und versuche es dann erneut.';

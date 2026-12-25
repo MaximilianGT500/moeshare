@@ -13,7 +13,7 @@ const { formatBytes } = require('../lib/format');
 const { extensionOf, ensureUserDirs, filePaths } = require('../lib/storage');
 const slugs = require('../lib/slugs');
 const imaging = require('../lib/imaging');
-const exif = require('../lib/exif');
+const stills = require('../lib/stills');
 const { hashFile } = require('../lib/hash');
 const { resolveExpiry } = require('../lib/expiry');
 const db = require('../lib/db');
@@ -34,6 +34,9 @@ const addresses = require('./addressService');
 const similarity = require('../lib/similarity');
 const pulse = require('./pulseService');
 const sorting = require('./sortService');
+const ocr = require('./ocrService');
+const ai = require('./aiService');
+const office = require('./officeService');
 
 const log = logger.scope('upload');
 
@@ -152,6 +155,7 @@ function readOptions(body, header) {
     warning: first(body.warning, body.spoiler, header('x-warning'), header('x-spoiler')),
     optimize: first(body.optimize, header('x-optimize')),
     watermark: first(body.watermark, header('x-watermark')),
+    private: first(body.private, header('x-private')),
   };
 }
 
@@ -209,12 +213,14 @@ async function resolveOptions(user, raw = {}, { kind = 'file' } = {}) {
   const custom = wanted === undefined || wanted === null || wanted === '' ? null : await addresses.claim(kind, String(wanted));
 
   const optimize = switchOf(raw.optimize);
+  const hidden = switchOf(raw.private);
   return {
     slug: kind === 'file' ? custom : null,
     code: kind === 'link' ? custom : null,
     warning: warningOf(raw.warning),
     optimize: optimize === null ? (prefs.optimize === false ? false : null) : optimize,
     watermark: switchOf(raw.watermark),
+    restricted: hidden === null ? prefs.private === true : hidden,
     style,
     expiresAt: expiry.ms ? Date.now() + expiry.ms : null,
     passwordHash: password ? await protection.hashPassword(password) : null,
@@ -228,6 +234,7 @@ async function resolveOptions(user, raw = {}, { kind = 'file' } = {}) {
     tags: raw.tags ? files.normalizeTags(raw.tags) : [],
     albumId: album ? album.id : null,
     source: raw.source && typeof raw.source === 'object' ? raw.source : null,
+    phrases: style === 'own' ? (prefs.phrases && prefs.phrases.length ? prefs.phrases : settings.get('uploads.phrases')) : [],
     explicit: {
       album: first(raw.album) !== undefined,
       expires: first(raw.expires) !== undefined,
@@ -250,7 +257,11 @@ function linksFor(record, domain = null) {
     filename: record.filename,
     slug: record.slug,
     expiresAt: record.expires_at ? Number(record.expires_at) : null,
-    protected: { password: Boolean(record.password_hash), maxViews: record.max_views || null },
+    protected: {
+      password: Boolean(record.password_hash),
+      maxViews: record.max_views || null,
+      private: Boolean(Number(record.restricted)),
+    },
     warning: record.warning === null || record.warning === undefined ? null : record.warning,
   };
 }
@@ -267,6 +278,8 @@ function analyzeLater(record, type = files.typeOf(record.filename, record.syntax
     .then(async ({ result, errors, info }) => {
       const colored = options.dominantColor && (type === 'image' || type === 'video');
       await files.update(username, filename, { ...result, colorFamily: colored ? similarity.familyOf(result.dominantColor) : null });
+      if (type === 'image') ocr.later(record);
+      if (type === 'image' || type === 'video') ai.later(record);
       if (type === 'video') {
         const heavy = await media.transcode(username, filename, {
           hls: settings.get('uploads.hls'),
@@ -311,7 +324,13 @@ async function insertWithSlug(details, options) {
   for (let attempt = 0; attempt < 6; attempt++) {
     const slug = await slugs.unique(
       options.style || 'uuid',
-      { filename: details.filename, original: details.originalName, extension: extensionOf(details.filename), language },
+      {
+        filename: details.filename,
+        original: details.originalName,
+        extension: extensionOf(details.filename),
+        language,
+        phrases: options.phrases,
+      },
       files.slugTaken
     );
     try {
@@ -341,42 +360,70 @@ async function imagePlan(user, chosen) {
 
 const renamed = (name, ext) => (name && extensionOf(name) ? `${name.slice(0, -extensionOf(name).length)}${ext}` : name);
 
+async function asJpeg(username, filename, originalName) {
+  const { file } = filePaths(username, filename);
+  const next = newFilename('.jpg');
+  const target = filePaths(username, next).file;
+  try {
+    await stills.toJpeg(file, extensionOf(filename), target);
+  } catch (error) {
+    await fsp.rm(target, { force: true });
+    log.warn('Das HEIC-Bild ließ sich nicht umwandeln, es bleibt unverändert', { user: username, file: filename, error });
+    return null;
+  }
+  let original = null;
+  if (versions.enabled() && settings.get('images.keepOriginal')) {
+    const { size } = await fsp.stat(file);
+    original = { filename, size, sha256: await hashFile(file), originalName };
+  } else {
+    await fsp.rm(file, { force: true });
+  }
+  return { filename: next, originalName: renamed(originalName, '.jpg'), original };
+}
+
 async function prepare(user, filename, { chosen = {}, originalName = null, via = 'upload', process = true } = {}) {
   const username = user.username;
-  const { file } = filePaths(username, filename);
-  await rules.assertFile(user, file, [originalName, filename], { via });
-  const { size } = await fsp.stat(file);
-  const scanStatus = await scans.assertClean(file, { user, name: originalName || filename, size, via });
+  const received = filePaths(username, filename).file;
+  await rules.assertFile(user, received, [originalName, filename], { via });
+  const { size } = await fsp.stat(received);
+  const scanStatus = await scans.assertClean(received, { user, name: originalName || filename, size, via });
   const { type } = files.typeOf(filename, chosen.syntax);
   if (type === 'image' && settings.get('uploads.removeMetadata')) {
     await media
-      .stripLocation(file)
+      .stripLocation(received)
       .catch((error) => log.warn('Standortdaten konnten nicht entfernt werden', { user: username, file: filename, error }));
   }
-  const camera = type === 'image' ? await exif.read(file).catch(() => null) : null;
+  const details = type === 'image' ? await stills.inspect(received, extensionOf(filename)).catch(() => null) : null;
   const result = {
     filename,
     originalName,
     scanStatus,
     original: null,
-    exif: type === 'image' ? (camera ? JSON.stringify(camera) : '') : null,
+    exif: type === 'image' ? (details && details.camera ? JSON.stringify(details.camera) : '') : null,
+    projection: type === 'image' ? (details && details.projection) || '' : null,
   };
-  if (!process || type !== 'image' || !imaging.canProcess(extensionOf(filename))) return result;
+  if (process && type === 'image' && stills.isHeic(extensionOf(filename)) && settings.get('images.convertHeic')) {
+    const converted = await asJpeg(username, filename, originalName);
+    if (converted) Object.assign(result, converted);
+  }
+  const current = filePaths(username, result.filename).file;
+  const ext = extensionOf(result.filename);
+  if (!process || type !== 'image' || !imaging.canProcess(ext)) return result;
   const plan = await imagePlan(user, chosen);
   if (!plan.optimize && !plan.watermark) return result;
   let processed = null;
   try {
-    processed = await imaging.processImage(file, { ext: extensionOf(filename), optimize: plan.optimize, watermark: plan.watermark });
+    processed = await imaging.processImage(current, { ext, optimize: plan.optimize, watermark: plan.watermark });
   } catch (error) {
-    log.warn('Das Bild ließ sich nicht optimieren, es bleibt unverändert', { user: username, file: filename, error });
+    log.warn('Das Bild ließ sich nicht optimieren, es bleibt unverändert', { user: username, file: result.filename, error });
   }
   if (!processed) return result;
   const next = newFilename(processed.ext);
   await fsp.rename(processed.file, filePaths(username, next).file);
-  if (plan.keepOriginal) {
-    result.original = { filename, size, sha256: await hashFile(file), originalName };
+  if (plan.keepOriginal && !result.original) {
+    result.original = { filename: result.filename, size, sha256: await hashFile(current), originalName };
   } else {
-    await fsp.rm(file, { force: true });
+    await fsp.rm(current, { force: true });
   }
   log.debug(processed.watermarked ? 'Bild verarbeitet und mit Wasserzeichen versehen' : 'Bild optimiert', {
     user: username,
@@ -384,7 +431,7 @@ async function prepare(user, filename, { chosen = {}, originalName = null, via =
     before: formatBytes(processed.before),
     after: formatBytes(processed.after),
   });
-  return { ...result, filename: next, originalName: renamed(originalName, processed.ext) };
+  return { ...result, filename: next, originalName: renamed(result.originalName, processed.ext) };
 }
 
 async function discardPrepared(username, prepared) {
@@ -440,6 +487,8 @@ async function accept(user, filename, { via = 'upload', originalName = null, opt
         scanStatus: prepared.scanStatus,
         version: prepared.original ? 2 : 1,
         exif: prepared.exif,
+        projection: prepared.projection,
+        restricted: chosen.restricted === true,
       },
       chosen
     );
@@ -469,7 +518,7 @@ async function accept(user, filename, { via = 'upload', originalName = null, opt
     via: via === 'upload' ? undefined : via,
     duplicate: Number(record.deduped) ? true : undefined,
   });
-  if (type === 'text') search.indexLater(record);
+  if (type === 'text' || office.supports(record)) search.indexLater(record);
   analyzeLater(record, type);
   if (via !== 'import') pulse.count(type === 'text' ? 'text' : 'upload');
   const links = linksFor(record, chosen.domain);
@@ -511,13 +560,14 @@ async function addVersion(user, record, filename, { originalName = null, note = 
       note,
       scanStatus: prepared.scanStatus,
       exif: note === 'edited' && !prepared.exif ? undefined : prepared.exif,
+      projection: note === 'edited' ? undefined : prepared.projection,
     });
   } catch (error) {
     await fsp.rm(filePaths(user.username, prepared.filename).file, { force: true });
     throw error;
   }
   const { type } = files.typeOf(updated.filename, updated.syntax);
-  if (type === 'text') search.indexLater(updated);
+  if (type === 'text' || office.supports(updated)) search.indexLater(updated);
   else await search.remove(updated.id);
   analyzeLater(updated, type);
   webhook.notify(

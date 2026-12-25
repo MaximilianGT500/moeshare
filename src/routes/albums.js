@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { HttpError, forbidden, notFound } = require('../lib/errors');
+const { HttpError, badRequest, forbidden, notFound } = require('../lib/errors');
 const { escapeHtml } = require('../lib/format');
 const { tr } = require('../lib/i18n');
 const feed = require('../lib/feed');
@@ -22,9 +22,13 @@ const zips = require('../services/zipService');
 const redirects = require('../services/redirectService');
 const db = require('../lib/db');
 const { discoveryTag } = require('../lib/oembed');
+const cache = require('../lib/cache');
+const subscriptions = require('../services/subscriptionService');
 
 const router = express.Router();
 const signedIn = requireApi();
+const readable = requireApi({ scope: 'read' });
+const editing = requireApi({ scope: 'edit' });
 
 const MISSING = 'Dieses Album gibt es nicht (mehr).';
 const BLOCKED = 'Dieses Album wurde von der Moderation gesperrt.';
@@ -33,6 +37,8 @@ const unlockLimiter = limiter({ windowMs: 15 * 60 * 1000, limit: 30 });
 const reactLimiter = limiter({ windowMs: 60 * 1000, limit: 30 });
 const commentLimiter = limiter({ windowMs: 60 * 1000, limit: 30 });
 const mailLimiter = limiter({ windowMs: 60 * 1000, limit: 10 });
+const subscribeLimiter = limiter({ windowMs: 10 * 60 * 1000, limit: 8 });
+const liveLimiter = limiter({ windowMs: 60 * 1000, limit: 120 });
 const mailShareOn = (req, res, next) =>
   next(mailShare.enabled() ? undefined : forbidden('Teilen per E-Mail ist auf diesem Server abgeschaltet.'));
 
@@ -100,11 +106,75 @@ router.get('/a/:code', async (req, res) => {
       css: style.css,
       report: settings.get('reports.enabled') ? { kind: 'album', target: row.code } : null,
       feed: feedable(row) ? `${view.album.url}/feed.xml` : null,
+      subscribe: access.owner || access.member ? null : subscriptions.options(row, req.user),
+      subscribed: await subscriptions.stateFor(row, req.user),
       reactions: reactions.enabled() && style.design.show.reactions !== false ? await reactions.counts('a', row.id) : null,
       comments: await commentHint(req, row, style.design),
     },
     scheme: style.design.scheme,
   });
+});
+
+async function openAlbum(req) {
+  const row = await publicAlbum(req);
+  if (!row) throw notFound(MISSING);
+  const access = await albums.access(req, row);
+  if (access.state === 'hidden') throw notFound(MISSING);
+  if (access.state === 'blocked') throw new HttpError(451, BLOCKED);
+  if (access.state === 'locked') throw forbidden('Dieses Album ist mit einem Passwort geschützt.', { code: 'locked' });
+  return { row, access };
+}
+
+router.get('/a/:code/live', liveLimiter, async (req, res) => {
+  const { row } = await openAlbum(req);
+  const domain = domains.requestOrigin(req);
+  const view = await cache.remember(`live:${row.id}:${domain || ''}`, 2500, () => albums.publicView(req, row, { domain }));
+  const signature = view.items.map((item) => `${item.id}.${item.width ? 1 : 0}.${item.preview ? 1 : 0}`).join('-');
+  res.set('Cache-Control', 'no-store');
+  if (req.query.v === signature) return res.json({ changed: false, v: signature });
+  return res.json({ changed: true, v: signature, items: view.items });
+});
+
+router.post('/a/:code/subscribe', sameOriginOnly, subscribeLimiter, async (req, res) => {
+  const { row } = await openAlbum(req);
+  if (row.visibility === 'private') throw notFound(MISSING);
+  const body = req.body || {};
+  if (typeof body.email === 'string' && body.email.trim()) return res.json(await subscriptions.subscribeMail(row, body, req.language));
+  if (!req.user) throw badRequest('Gib deine E-Mail-Adresse ein.', { field: 'email' });
+  return res.json(await subscriptions.subscribeUser(row, req.user));
+});
+
+router.delete('/a/:code/subscribe', sameOriginOnly, async (req, res) => {
+  const row = await publicAlbum(req);
+  if (!row || !req.user) throw notFound(MISSING);
+  res.json(await subscriptions.unsubscribeUser(row, req.user));
+});
+
+router.get('/a/:code/abo/:token', async (req, res) => {
+  const row = await publicAlbum(req);
+  if (!row) return renderMessage(res, 404, MISSING);
+  const entry = await subscriptions.findByToken(row, req.params.token).catch(() => null);
+  if (!entry) return renderMessage(res, 404, 'Dieses Abo gibt es nicht (mehr).');
+  return renderPage(res, {
+    page: 'album',
+    title: 'Album-Abo',
+    head: '<meta name="robots" content="noindex" />',
+    data: { subscription: { code: row.code, title: row.title, token: req.params.token, confirmed: Boolean(entry.confirmed_at) } },
+  });
+});
+
+router.post('/a/:code/abo/:token', sameOriginOnly, subscribeLimiter, async (req, res) => {
+  const row = await publicAlbum(req);
+  if (!row) throw notFound(MISSING);
+  const { action } = req.body || {};
+  if (!['confirm', 'remove'].includes(action)) throw badRequest('Unbekannte Aktion.');
+  res.json(await (action === 'confirm' ? subscriptions.confirm(row, req.params.token) : subscriptions.cancel(row, req.params.token)));
+});
+
+router.post('/a/:code/abo/:token/ab', subscribeLimiter, async (req, res) => {
+  const row = await publicAlbum(req);
+  if (row) await subscriptions.cancel(row, req.params.token).catch(() => {});
+  res.json({ ok: true });
 });
 
 router.get('/a/:code/feed.xml', async (req, res) => {
@@ -180,6 +250,8 @@ async function commentTarget(req, res) {
   res.set('Cache-Control', 'no-store');
   return {
     kind: 'a',
+    name: row.title,
+    url: `${settings.get('site.baseUrl')}/a/${encodeURIComponent(row.code)}`,
     id: row.id,
     ownerId: row.user_id,
     override: row.comments === null || row.comments === undefined ? null : Number(row.comments),
@@ -210,17 +282,20 @@ router.post('/a/:code/react', sameOriginOnly, reactLimiter, async (req, res) => 
   res.json(await reactions.react({ kind: 'a', id: row.id, ownerId: row.user_id }, String((req.body || {}).reaction || ''), req));
 });
 
-router.get('/api/albums', signedIn, enabled, async (req, res) => res.json({ albums: await albums.list(req.user) }));
-router.post('/api/albums', signedIn, enabled, async (req, res) => res.json({ album: await albums.create(req.user, req.body) }));
-router.get('/api/albums/:id', signedIn, enabled, async (req, res) => res.json({ album: await albums.get(req.user, req.params.id) }));
-router.patch('/api/albums/:id', signedIn, enabled, async (req, res) =>
+router.get('/api/subscriptions', signedIn, async (req, res) =>
+  res.json({ enabled: subscriptions.enabled(), albums: await subscriptions.listFor(req.user) })
+);
+router.get('/api/albums', readable, enabled, async (req, res) => res.json({ albums: await albums.list(req.user) }));
+router.post('/api/albums', editing, enabled, async (req, res) => res.json({ album: await albums.create(req.user, req.body) }));
+router.get('/api/albums/:id', readable, enabled, async (req, res) => res.json({ album: await albums.get(req.user, req.params.id) }));
+router.patch('/api/albums/:id', editing, enabled, async (req, res) =>
   res.json({ album: await albums.update(req.user, req.params.id, req.body) })
 );
 router.delete('/api/albums/:id', signedIn, enabled, async (req, res) => {
   await albums.remove(req.user, req.params.id);
   res.json({ ok: true });
 });
-router.get('/api/albums/:id/stats', signedIn, enabled, async (req, res) => {
+router.get('/api/albums/:id/stats', readable, enabled, async (req, res) => {
   const album = await albums.get(req.user, req.params.id);
   res.json(await stats.series('a', album.id, { days: req.query.days }));
 });
@@ -230,16 +305,16 @@ router.get('/api/albums/:id/zip', signedIn, enabled, async (req, res) => {
   if (!records.length) throw notFound('In diesem Album gibt es nichts zum Herunterladen.');
   return zips.send(res, records, row.title);
 });
-router.post('/api/albums/:id/files', signedIn, enabled, async (req, res) =>
+router.post('/api/albums/:id/files', editing, enabled, async (req, res) =>
   res.json({ album: await albums.addFiles(req.user, req.params.id, req.body.fileIds) })
 );
-router.delete('/api/albums/:id/files', signedIn, enabled, async (req, res) =>
+router.delete('/api/albums/:id/files', editing, enabled, async (req, res) =>
   res.json({ album: await albums.removeFiles(req.user, req.params.id, req.body.fileIds) })
 );
-router.put('/api/albums/:id/order', signedIn, enabled, async (req, res) =>
+router.put('/api/albums/:id/order', editing, enabled, async (req, res) =>
   res.json({ album: await albums.reorder(req.user, req.params.id, req.body.fileIds) })
 );
-router.post('/api/albums/:id/email', signedIn, enabled, mailShareOn, mailLimiter, async (req, res) => {
+router.post('/api/albums/:id/email', editing, enabled, mailShareOn, mailLimiter, async (req, res) => {
   const album = await albums.get(req.user, req.params.id);
   const row = await albums.findByCode(album.code);
   const result = await mailShare.shareAlbum(req.user, row, req.body || {});

@@ -815,8 +815,22 @@ async function assertWayIn(req, patch) {
   );
 }
 
+async function assertGuestAccount(body) {
+  const patch = body || {};
+  if (patch['guests.account'] === undefined && patch['guests.enabled'] === undefined) return;
+  const name = String(patch['guests.account'] ?? settings.get('guests.account') ?? '').trim();
+  if (!name) {
+    if (patch['guests.enabled'] ?? settings.get('guests.enabled'))
+      throw badRequest('Wähle ein Konto, in dem die Dateien landen.', { field: 'guests.account' });
+    return;
+  }
+  const user = await users.findByName(name);
+  if (!user || user.status !== 'active') throw badRequest('Dieses Konto gibt es nicht.', { field: 'guests.account' });
+}
+
 router.patch('/api/admin/settings', adminSudo, async (req, res) => {
   await assertWayIn(req, req.body);
+  await assertGuestAccount(req.body);
   const { changed } = await settings.update(req.body, req.user.id);
   if (changed.length) {
     audit.log('settings_updated', { userId: null, actorId: req.user.id, req, details: { keys: changed } });

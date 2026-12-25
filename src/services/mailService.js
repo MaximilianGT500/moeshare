@@ -8,6 +8,7 @@ const { translate } = require('../lib/i18n');
 const settings = require('./settingsService');
 const { languageOf, notifyOf } = require('./preferenceService');
 const push = require('./pushService');
+const bell = require('./notificationService');
 
 const log = logger.scope('mail');
 
@@ -99,7 +100,7 @@ async function send(to, language, message) {
     html,
     text,
     ...(message.replyTo ? { replyTo: message.replyTo } : {}),
-    headers: { 'Auto-Submitted': message.personal ? 'no' : 'auto-generated' },
+    headers: { 'Auto-Submitted': message.personal ? 'no' : 'auto-generated', ...(message.headers || {}) },
   });
   log.debug('E-Mail verschickt', { to: to.replace(/^(.).*(@.*)$/, '$1…$2'), subject: message.subject });
   return true;
@@ -117,13 +118,13 @@ async function sendSafely(to, language, message) {
 const languageFor = (row) => languageOf(row && row.preferences) || settings.get('site.language');
 
 function composer(row, build) {
-  const language = languageFor(row);
-  let message = null;
+  const own = languageFor(row);
+  const messages = new Map();
   return {
-    language,
-    compose: () => {
-      if (!message) message = build(language, row);
-      return message;
+    language: own,
+    compose: (language = own) => {
+      if (!messages.has(language)) messages.set(language, build(language, row));
+      return messages.get(language);
     },
   };
 }
@@ -138,6 +139,7 @@ async function notifyUser(userId, category, build) {
   const row = await db.get('SELECT id, username, email, email_verified_at, preferences, status FROM users WHERE id = ?', [userId]);
   if (!row || row.status !== 'active') return false;
   const { language, compose } = composer(row, build);
+  bell.record(row.id, category, compose);
   pushTo(row, category, compose);
   if (!wantsMail(row, category)) return false;
   return sendSafely(row.email, language, compose());
@@ -150,6 +152,7 @@ async function notifyAdmins(category, build) {
   let sent = 0;
   for (const row of rows) {
     const { language, compose } = composer(row, build);
+    bell.record(row.id, category, compose);
     pushTo(row, category, compose);
     if (wantsMail(row, category) && (await sendSafely(row.email, language, compose()))) sent += 1;
   }

@@ -18,6 +18,7 @@ import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import TimerOutlined from '@mui/icons-material/TimerOutlined';
 import ChatBubbleOutlineRounded from '@mui/icons-material/ChatBubbleOutlineRounded';
 import AutoDeleteOutlined from '@mui/icons-material/AutoDeleteOutlined';
+import PhotoAlbumOutlined from '@mui/icons-material/PhotoAlbumOutlined';
 import type { EmailState, NotifyKey, Preferences } from '../../lib/types';
 import { readBoot } from '../../lib/boot';
 import { ApiError, errorMessage, removeEmail, startEmailVerification } from '../../lib/api';
@@ -33,10 +34,12 @@ export function EmailSection({
   isAdmin,
   notify,
   busy: saving,
+  subscriptions = false,
   onNotify,
 }: {
   initial: EmailState;
   isAdmin: boolean;
+  subscriptions?: boolean;
   notify: Preferences['notify'];
   busy: boolean;
   onNotify: (next: Preferences['notify']) => void;
@@ -258,6 +261,17 @@ export function EmailSection({
           checked={notify.comments !== false}
           disabled={saving}
           onChange={(on) => toggle('comments', on)}
+        />
+      )}
+      {state.email && state.verifiedAt && subscriptions && (
+        <SwitchRow
+          id="notify-albums"
+          icon={<PhotoAlbumOutlined />}
+          label={t('Neues in abonnierten Alben')}
+          description={t('Gesammelt, wenn in einem Album, das du abonniert hast, Bilder dazugekommen sind.')}
+          checked={notify.albums !== false}
+          disabled={saving}
+          onChange={(on) => toggle('albums', on)}
         />
       )}
       {state.email && state.verifiedAt && (

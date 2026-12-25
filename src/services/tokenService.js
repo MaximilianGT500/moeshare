@@ -10,7 +10,7 @@ const { languageOf } = require('./preferenceService');
 const PREFIX = 'ms_';
 const MAX_TOKENS = 25;
 const TOUCH_INTERVAL_MS = 60 * 1000;
-const SCOPES = ['upload', 'links', 'read', 'delete'];
+const SCOPES = ['upload', 'links', 'read', 'edit', 'delete'];
 const PRESET_KEYS = ['album', 'tags', 'expires', 'urlStyle', 'warning'];
 const MAX_PRESET_TAGS = 20;
 

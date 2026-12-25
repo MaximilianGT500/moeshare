@@ -359,10 +359,13 @@ async function readRemote(relative) {
   return Buffer.concat(chunks);
 }
 
-async function sendRemote(req, res, relative, { cacheControl, downloadName = null, proxy = false }) {
+async function sendRemote(req, res, relative, { cacheControl, downloadName = null, proxy = false, contentType = null }) {
   const key = prefixed(relative);
   if (!proxy && settings.get('storage.s3.delivery') === 'redirect') {
-    const extra = downloadName ? { 'response-content-disposition': `attachment; filename="${downloadName.replace(/["\\]/g, '_')}"` } : {};
+    const extra = {
+      ...(downloadName ? { 'response-content-disposition': `attachment; filename="${downloadName.replace(/["\\]/g, '_')}"` } : {}),
+      ...(contentType ? { 'response-content-type': contentType } : {}),
+    };
     res.set('Cache-Control', 'no-store');
     return res.redirect(302, bucket().presign(key, 300, extra));
   }
@@ -371,7 +374,7 @@ async function sendRemote(req, res, relative, { cacheControl, downloadName = nul
   for (const header of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
     if (upstream.headers[header]) res.setHeader(header, upstream.headers[header]);
   }
-  res.setHeader('Content-Type', contentTypeOf(relative));
+  res.setHeader('Content-Type', contentType || contentTypeOf(relative));
   res.setHeader('Cache-Control', cacheControl);
   if (downloadName) res.attachment(downloadName);
   if (req.method === 'HEAD') {

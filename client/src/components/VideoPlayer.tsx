@@ -94,6 +94,7 @@ interface VideoFrameProps {
   tracks?: Subtitle[];
   sx?: SxProps<Theme>;
   onEnded?: () => void;
+  videoRef?: (element: HTMLVideoElement | null) => void | (() => void);
 }
 
 const differs = (a: number, b: number) => !b || Math.abs(a - b) / b > 0.01;
@@ -111,6 +112,7 @@ export function VideoFrame({
   tracks,
   sx,
   onEnded,
+  videoRef,
 }: VideoFrameProps) {
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const stored = width && height ? width / height : 0;
@@ -136,6 +138,7 @@ export function VideoFrame({
       ]}
     >
       <VideoPlayer
+        ref={videoRef}
         src={src}
         hls={hls}
         poster={poster}

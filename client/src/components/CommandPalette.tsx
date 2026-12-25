@@ -25,6 +25,10 @@ import DarkModeRounded from '@mui/icons-material/DarkModeRounded';
 import LightModeRounded from '@mui/icons-material/LightModeRounded';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
 import KeyboardReturnRounded from '@mui/icons-material/KeyboardReturnRounded';
+import ExtensionRounded from '@mui/icons-material/ExtensionRounded';
+import KeyRounded from '@mui/icons-material/KeyRounded';
+import LanRounded from '@mui/icons-material/LanRounded';
+import MenuBookRounded from '@mui/icons-material/MenuBookRounded';
 import type { FileItem, SessionUser } from '../lib/types';
 import { listFiles } from '../lib/api';
 import { formatBytes, relativeMs } from '../lib/format';
@@ -89,7 +93,7 @@ function useGlobalCommands(user: SessionUser): PaletteCommand[] {
   const dark = (mode === 'system' ? systemMode : mode) !== 'light';
   return useMemo(() => {
     const features = user.features;
-    const on = (key: keyof NonNullable<SessionUser['features']>) => !features || features[key];
+    const on = (key: keyof NonNullable<SessionUser['features']>) => !features || Boolean(features[key]);
     const list: Array<PaletteCommand | false> = [
       {
         id: 'upload',
@@ -153,6 +157,14 @@ function useGlobalCommands(user: SessionUser): PaletteCommand[] {
         icon: <LinkRounded />,
         keywords: 'kurzlinks',
         run: () => go('/dashboard#links'),
+      },
+      on('shareLinks') && {
+        id: 'goto-shares',
+        group: 'goto',
+        label: t('Freigabelinks'),
+        icon: <KeyRounded />,
+        keywords: 'teilen privat freigabe zugriff',
+        run: () => go('/dashboard#freigaben'),
       },
       on('requests') && {
         id: 'goto-requests',
@@ -225,6 +237,30 @@ function useGlobalCommands(user: SessionUser): PaletteCommand[] {
         icon: <TerminalRounded />,
         keywords: 'token api client',
         run: () => go('/account#sharex'),
+      },
+      on('extension') && {
+        id: 'goto-extension',
+        group: 'goto',
+        label: t('Browser-Erweiterung'),
+        icon: <ExtensionRounded />,
+        keywords: 'chrome firefox edge add-on plugin',
+        run: () => go('/account#erweiterung'),
+      },
+      on('webdav') && {
+        id: 'goto-drive',
+        group: 'goto',
+        label: t('Netzlaufwerk'),
+        icon: <LanRounded />,
+        keywords: 'webdav ordner explorer finder einhängen',
+        run: () => go('/account#netzlaufwerk'),
+      },
+      on('docs') && {
+        id: 'goto-docs',
+        group: 'goto',
+        label: t('API-Dokumentation'),
+        icon: <MenuBookRounded />,
+        keywords: 'schnittstelle openapi entwickler rest',
+        run: () => go('/api/docs'),
       },
       ...(user.isAdmin
         ? ADMIN_TABS.map(([key, keywords]) => ({

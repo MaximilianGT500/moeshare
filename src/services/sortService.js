@@ -18,9 +18,18 @@ const MAX_NAME = 80;
 const MAX_WARNING = 100;
 const MAX_SIZE = 1024 ** 4;
 const TYPES = ['image', 'video', 'audio', 'text', 'file'];
-const SOURCES = ['browser', 'token', 'telegram', 'discord', 'phone', 'request'];
-const APPLIES = new Set(['upload', 'resumable', 'text', 'link', 'telegram', 'discord', 'request', 'phone']);
-const VIA_SOURCES = { telegram: 'telegram', discord: 'discord', request: 'request', phone: 'phone' };
+const SOURCES = ['browser', 'token', 'terminal', 'drive', 'telegram', 'discord', 'phone', 'request', 'guest'];
+const WITH_TOKEN = ['token', 'terminal', 'drive'];
+const APPLIES = new Set(['upload', 'resumable', 'text', 'link', 'telegram', 'discord', 'request', 'phone', 'webdav', 'terminal', 'guest']);
+const VIA_SOURCES = {
+  telegram: 'telegram',
+  discord: 'discord',
+  request: 'request',
+  phone: 'phone',
+  webdav: 'drive',
+  terminal: 'terminal',
+  guest: 'guest',
+};
 
 const parse = (text, fallback) => {
   try {
@@ -140,8 +149,8 @@ async function normalize(userId, input = {}) {
   if (conditions.minSize !== null && conditions.maxSize !== null && conditions.minSize > conditions.maxSize) {
     throw badRequest('Die Mindestgröße ist größer als die Höchstgröße.', { field: 'maxSize' });
   }
-  if (conditions.tokens.length && conditions.sources.length && !conditions.sources.includes('token')) {
-    throw badRequest('Zugänge passen nur zur Quelle „Zugang“.', { field: 'tokens' });
+  if (conditions.tokens.length && conditions.sources.length && !conditions.sources.some((source) => WITH_TOKEN.includes(source))) {
+    throw badRequest('Zugänge passen nur zu ShareX, API, Terminal und Netzlaufwerk.', { field: 'tokens' });
   }
   const actions = {
     album: await albumOf(userId, then.album),
@@ -271,7 +280,7 @@ function matches(rule, facts) {
     if (!when.names.some((pattern) => names.some((name) => globRegex(pattern).test(name)))) return false;
   }
   if (when.sources.length && !when.sources.includes(facts.source)) return false;
-  if (when.tokens.length && !(facts.source === 'token' && when.tokens.includes(Number(facts.tokenId)))) return false;
+  if (when.tokens.length && !(facts.tokenId && when.tokens.includes(Number(facts.tokenId)))) return false;
   if (when.minSize !== null && facts.size < when.minSize) return false;
   if (when.maxSize !== null && facts.size > when.maxSize) return false;
   return true;
@@ -309,8 +318,9 @@ function evaluate(rules, facts) {
 }
 
 function sourceFor(via, chosen) {
-  if (VIA_SOURCES[via]) return { kind: VIA_SOURCES[via] };
-  return chosen && chosen.source ? chosen.source : null;
+  const source = chosen && chosen.source ? chosen.source : null;
+  if (VIA_SOURCES[via]) return { kind: VIA_SOURCES[via], tokenId: (source && source.tokenId) || null };
+  return source;
 }
 
 async function apply(user, { via, filename, originalName, syntax, size }, chosen) {

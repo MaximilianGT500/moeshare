@@ -11,8 +11,9 @@ import MenuItem from '@mui/material/MenuItem';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
-import { ApiError, updateFile, type FilePatch } from '../../lib/api';
+import { ApiError, describeFile, errorMessage, updateFile, type FilePatch } from '../../lib/api';
 import type { ExpiryChoice, FileItem, TagCount, UploadOptionsInfo } from '../../lib/types';
 import { formatDateTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
@@ -20,6 +21,7 @@ import { GrowTransition } from '../../components/transitions';
 import {
   AddressField,
   ExpirySelect,
+  PrivateSwitch,
   ProtectionFields,
   PublishAtFields,
   TagInput,
@@ -30,7 +32,33 @@ import {
 import Alert from '@mui/material/Alert';
 import { SYNTAXES } from './TextDialog';
 import { isSealedName } from '../../lib/sealed';
-import { c } from '../../theme/tokens';
+import { c, radius } from '../../theme/tokens';
+
+interface Suggestion {
+  title: string;
+  alt: string;
+  tags: string[];
+}
+
+const roundRatio = (file: FileItem) => file.width > 0 && file.height > 0 && Math.abs(file.width / file.height - 2) < 0.06;
+
+function SuggestionRow({ label, text, onTake }: { label: string; text: string; onTake: () => void }) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="caption" component="p" sx={{ color: 'text.secondary' }}>
+          {label}
+        </Typography>
+        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+          {text}
+        </Typography>
+      </Box>
+      <Button size="small" onClick={onTake} aria-label={t('{label} übernehmen', { label })}>
+        {t('Übernehmen')}
+      </Button>
+    </Box>
+  );
+}
 
 export function EditFileDialog({
   file,
@@ -59,6 +87,11 @@ export function EditFileDialog({
   const [address, setAddress] = useState('');
   const [addressError, setAddressError] = useState('');
   const [comments, setComments] = useState<'default' | 'on' | 'off'>('default');
+  const [restricted, setRestricted] = useState(false);
+  const [around, setAround] = useState(false);
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [askError, setAskError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -78,6 +111,10 @@ export function EditFileDialog({
     setAddress(file.slug);
     setAddressError('');
     setComments(file.comments === true ? 'on' : file.comments === false ? 'off' : 'default');
+    setRestricted(Boolean(file.private));
+    setAround(file.projection === 'equirect');
+    setSuggestion(null);
+    setAskError('');
     setError('');
   }, [file]);
 
@@ -98,6 +135,8 @@ export function EditFileDialog({
     if (info.customAddresses && address.trim() && address.trim() !== file.slug) patch.slug = address.trim();
     const nextComments = comments === 'on' ? true : comments === 'off' ? false : null;
     if (nextComments !== (file.comments ?? null)) patch.comments = nextComments;
+    if (restricted !== Boolean(file.private)) patch.private = restricted;
+    if (around !== (file.projection === 'equirect')) patch.projection = around ? 'equirect' : null;
     if (publishAt === null && file.publishAt) patch.publishAt = null;
     if (publishAt !== null && publishAt !== (file.publishAt ?? null)) {
       const problem = scheduleError(publishAt);
@@ -123,7 +162,21 @@ export function EditFileDialog({
     }
   };
 
+  const ask = async () => {
+    setAsking(true);
+    setAskError('');
+    try {
+      setSuggestion((await describeFile(file.id)).suggestion);
+    } catch (failure) {
+      setAskError(errorMessage(failure));
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const mergedTags = suggestion ? [...new Set([...fileTags, ...suggestion.tags])] : [];
   const passwordMissing = protection.passwordEnabled && !file.password && !protection.password;
+  const pictured = file.type === 'image' || file.type === 'video';
 
   return (
     <Dialog
@@ -145,6 +198,55 @@ export function EditFileDialog({
           {file.originalName || file.filename}
         </Typography>
         <Box sx={{ display: 'grid', gap: 2 }}>
+          {info.describe && file.type === 'image' && !isSealedName(file.filename) && (
+            <Box>
+              {suggestion ? (
+                <Box sx={{ display: 'grid', gap: 1.25, p: 1.5, borderRadius: `${radius.md}px`, bgcolor: c.surfaceContainerHighest }}>
+                  <SuggestionRow label={t('Titel')} text={suggestion.title} onTake={() => setTitle(suggestion.title)} />
+                  <SuggestionRow label={t('Alternativtext')} text={suggestion.alt} onTake={() => setAlt(suggestion.alt)} />
+                  {suggestion.tags.length > 0 && (
+                    <SuggestionRow
+                      label={t('Tags')}
+                      text={suggestion.tags.map((tag) => `#${tag}`).join(' ')}
+                      onTake={() => setFileTags(mergedTags)}
+                    />
+                  )}
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', flex: 1 }}>
+                      {t('Von einer KI vorgeschlagen. Lies kurz drüber, bevor du speicherst.')}
+                    </Typography>
+                    <Button
+                      size="small"
+                      variant="tonal"
+                      onClick={() => {
+                        setTitle(suggestion.title);
+                        setAlt(suggestion.alt);
+                        setFileTags(mergedTags);
+                        setSuggestion(null);
+                      }}
+                    >
+                      {t('Alles übernehmen')}
+                    </Button>
+                  </Box>
+                </Box>
+              ) : (
+                <Button
+                  variant="tonal"
+                  size="small"
+                  onClick={() => void ask()}
+                  disabled={asking}
+                  startIcon={asking ? <CircularProgress size={16} color="inherit" /> : <AutoAwesomeOutlined />}
+                >
+                  {asking ? t('Bild wird angesehen') : t('Titel, Beschreibung und Tags vorschlagen')}
+                </Button>
+              )}
+              {askError && (
+                <Typography variant="body2" sx={{ color: c.error, mt: 1 }}>
+                  {askError}
+                </Typography>
+              )}
+            </Box>
+          )}
           <TextField
             label={t('Titel')}
             value={title}
@@ -218,6 +320,21 @@ export function EditFileDialog({
             )}
           </Box>
           <ProtectionFields value={protection} onChange={setProtection} hasPassword={file.password} />
+          <PrivateSwitch checked={restricted} onChange={setRestricted} shareLinks={Boolean(info.shareLinks)} />
+          {pictured && !file.isGif && (roundRatio(file) || file.projection === 'equirect') && (
+            <FormControlLabel
+              control={<Switch checked={around} onChange={(event) => setAround(event.target.checked)} />}
+              label={
+                <Box>
+                  {t('Als 360°-Aufnahme zeigen')}
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
+                    {t('Besucher sehen sich in der Aufnahme um, statt sie flach zu sehen.')}
+                  </Typography>
+                </Box>
+              }
+              sx={{ alignItems: 'flex-start', '& .MuiSwitch-root': { mt: -0.5 } }}
+            />
+          )}
           <WarningFields value={warning} onChange={setWarning} />
           <PublishAtFields
             value={publishAt}
@@ -253,7 +370,7 @@ export function EditFileDialog({
                 label={t('Im Profil zeigen')}
               />
               <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mt: -0.5 }}>
-                {protection.passwordEnabled || protection.once
+                {protection.passwordEnabled || protection.once || restricted
                   ? t('Geschützte Dateien erscheinen nicht im Profil.')
                   : t('Die Datei erscheint auf deiner öffentlichen Profilseite, sobald du sie eingeschaltet hast.')}
               </Typography>

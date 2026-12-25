@@ -85,6 +85,7 @@ export function createAppTheme(seed: string) {
       light: { palette: paletteFor(light, 'light') },
     },
     shape: { borderRadius: radius.tile },
+    zIndex: { tooltip: 1700 },
     shadows,
     focusVisible: { outlineColor: c.primary, outlineWidth: 2, outlineOffset: 2 },
     motion: { reducedMotion: 'system' },
@@ -216,8 +217,12 @@ export function createAppTheme(seed: string) {
       MuiBackdrop: {
         styleOverrides: { root: { backgroundColor: mix(c.scrim, 45) }, invisible: { backgroundColor: 'transparent' } },
       },
+      MuiAutocomplete: { styleOverrides: { popper: { zIndex: 1650 } } },
       MuiPopover: {
-        styleOverrides: { paper: { borderRadius: radius.tile, backgroundColor: c.surfaceContainer, boxShadow: elevation[2] } },
+        styleOverrides: {
+          root: { zIndex: 1650 },
+          paper: { borderRadius: radius.tile, backgroundColor: c.surfaceContainer, boxShadow: elevation[2] },
+        },
       },
       MuiMenu: {
         styleOverrides: {

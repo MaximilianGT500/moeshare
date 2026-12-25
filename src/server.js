@@ -27,8 +27,14 @@ const stats = require('./services/statsService');
 const resumable = require('./services/resumableService');
 const dedupe = require('./services/dedupeService');
 const notices = require('./services/noticeService');
+const subscriptions = require('./services/subscriptionService');
+const bell = require('./services/notificationService');
+const shares = require('./services/shareLinkService');
 const publishing = require('./services/publishService');
 const search = require('./services/searchService');
+const ocr = require('./services/ocrService');
+const ai = require('./services/aiService');
+const dav = require('./services/davService');
 const redirects = require('./services/redirectService');
 const webhook = require('./services/webhookService');
 const updates = require('./services/updateService');
@@ -92,6 +98,8 @@ function scheduleMaintenance() {
         invites.prune(),
         stats.prune(),
         loginLinks.prune(),
+        bell.prune(),
+        shares.purgeExpired(),
       ]);
       log.debug('Wartung erledigt', {
         sessions: expiredSessions,
@@ -122,6 +130,7 @@ function scheduleMaintenance() {
       await dedupe.backfill();
       await publishing.tick();
       await notices.tick();
+      await subscriptions.tick();
       await files.backfillFingerprints();
     } catch (error) {
       log.error('Die minütliche Wartung ist fehlgeschlagen', { error });
@@ -144,10 +153,18 @@ function scheduleMaintenance() {
       log.warn('Kameradaten und Wellenformen ließen sich nicht nachtragen', { error });
       return null;
     });
-    if (done && (done.cameras || done.waveforms || done.audio || done.palettes)) log.debug('Mediendaten nachgetragen', done);
+    if (done && (done.cameras || done.waveforms || done.audio || done.palettes || done.images || done.clips))
+      log.debug('Mediendaten nachgetragen', done);
   });
   setTimeout(mediaBackfill, Math.min(8000, config.tickMs * 2)).unref();
   setInterval(mediaBackfill, config.tickMs * 2).unref();
+  const reading = exclusive('ocr', 10 * 60 * 1000, () =>
+    ocr.backfill({ budgetMs: Math.min(45000, config.tickMs) }).catch((error) => log.debug('Texterkennung unterbrochen', { error }))
+  );
+  setTimeout(reading, Math.min(12000, config.tickMs * 2)).unref();
+  setInterval(reading, config.tickMs * 2).unref();
+  const driveSweep = exclusive('dav-sweep', 10 * 60 * 1000, () => dav.sweep().catch(() => 0));
+  setInterval(driveSweep, 30 * 60 * 1000).unref();
   const linkChecks = exclusive('link-checks', 10 * 60 * 1000, async () => {
     const done = await links.checkDue().catch((error) => {
       log.warn('Kurzlinks ließen sich nicht prüfen', { error });
@@ -191,6 +208,9 @@ function logSummary(notifications) {
     ['Duplikate zusammenlegen', dedupe.enabled()],
     ['Bilder optimieren', settings.get('images.optimize')],
     ['Volltextsuche', search.enabled()],
+    ['Texterkennung', ocr.enabled()],
+    ['Netzlaufwerk', dav.enabled()],
+    ['KI-Helfer', ai.canDescribe() || ai.canTranscribe()],
     ['Virenscan', scans.enabled()],
     ['Telegram-Bot', telegram.enabled()],
   ];

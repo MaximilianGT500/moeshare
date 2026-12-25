@@ -18,11 +18,13 @@ import { GrowTransition } from '../../components/transitions';
 import {
   DomainSelect,
   ExpirySelect,
+  PrivateSwitch,
   ProtectionFields,
   PublishAtFields,
   TagInput,
   UrlStyleSelect,
   WarningFields,
+  expiryAfter,
   expiryLabel,
   scheduleError,
   urlStyleLabel,
@@ -43,6 +45,7 @@ export interface UploadPrefs {
   optimize: boolean | null;
   watermark: boolean | null;
   encrypt: boolean;
+  private: boolean | null;
   publishAt: number | null;
 }
 
@@ -59,6 +62,7 @@ export const EMPTY_PREFS: UploadPrefs = {
   optimize: null,
   watermark: null,
   encrypt: false,
+  private: null,
   publishAt: null,
 };
 
@@ -75,6 +79,7 @@ export const prefsActive = (prefs: UploadPrefs) =>
     prefs.optimize !== null ||
     prefs.watermark !== null ||
     prefs.encrypt ||
+    prefs.private !== null ||
     prefs.publishAt !== null
   );
 
@@ -91,6 +96,7 @@ export function toUploadOptions(prefs: UploadPrefs): UploadOptions {
     optimize: prefs.optimize ?? undefined,
     watermark: prefs.watermark ?? undefined,
     encrypt: prefs.encrypt || undefined,
+    private: prefs.private ?? undefined,
     publishAt: prefs.publishAt && prefs.publishAt > Date.now() ? prefs.publishAt : undefined,
   };
 }
@@ -98,7 +104,7 @@ export function toUploadOptions(prefs: UploadPrefs): UploadOptions {
 export function describePrefs(prefs: UploadPrefs, albums: Album[] = []) {
   const parts: string[] = [];
   if (prefs.expires)
-    parts.push(prefs.expires === 'never' ? t('Läuft nie ab') : t('Läuft nach {time} ab', { time: expiryLabel(prefs.expires) }));
+    parts.push(prefs.expires === 'never' ? t('Läuft nie ab') : t('Läuft nach {time} ab', { time: expiryAfter(prefs.expires) }));
   if (prefs.passwordEnabled && prefs.password) parts.push(t('Passwort'));
   if (prefs.once) parts.push(t('Einmal-Abruf'));
   if (prefs.urlStyle) parts.push(urlStyleLabel(prefs.urlStyle));
@@ -108,6 +114,7 @@ export function describePrefs(prefs: UploadPrefs, albums: Album[] = []) {
   if (prefs.optimize !== null) parts.push(prefs.optimize ? t('Bilder optimieren') : t('Bilder nicht optimieren'));
   if (prefs.watermark === false) parts.push(t('Ohne Wasserzeichen'));
   if (prefs.encrypt) parts.push(t('Ende-zu-Ende verschlüsselt'));
+  if (prefs.private !== null) parts.push(prefs.private ? t('Privat') : t('Öffentlich'));
   if (prefs.publishAt)
     parts.push(
       prefs.publishAt > Date.now()
@@ -172,6 +179,8 @@ export function UploadOptionsDialog({
             value={draft.urlStyle}
             onChange={(urlStyle) => setDraft({ ...draft, urlStyle })}
             includeDefault={t('Standard ({value})', { value: urlStyleLabel(info.urlStyle) })}
+            examples
+            hint
           />
           <DomainSelect
             value={draft.domain}
@@ -180,6 +189,11 @@ export function UploadOptionsDialog({
             includeDefault={t('Standard')}
           />
           <TagInput value={draft.tags} onChange={(next) => setDraft({ ...draft, tags: next })} suggestions={tags} />
+          <PrivateSwitch
+            checked={draft.private ?? Boolean(info.private)}
+            onChange={(value) => setDraft({ ...draft, private: value === Boolean(info.private) ? null : value })}
+            shareLinks={Boolean(info.shareLinks)}
+          />
           <WarningFields value={draft.warning} onChange={(warning) => setDraft({ ...draft, warning })} />
           <PublishAtFields value={draft.publishAt} onChange={(publishAt) => setDraft({ ...draft, publishAt })} />
           {(info.optimize || info.watermark) && (

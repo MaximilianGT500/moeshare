@@ -42,7 +42,7 @@ function blocked(req) {
   if (ALWAYS.some((pattern) => pattern.test(req.path))) return false;
   if (!settings.get('maintenance.allowViews')) return true;
   if (PUBLIC_API.some((pattern) => pattern.test(req.path))) return false;
-  if (/^\/(?:view|s|a)\/[^/]+\/unlock$/.test(req.path) || /^\/view\/[^/]+\/open$/.test(req.path)) return false;
+  if (/^\/(?:view|s|a|f)\/[^/]+\/unlock$/.test(req.path) || /^\/view\/[^/]+\/open$/.test(req.path)) return false;
   return BLOCKED_WITH_VIEWS.some((pattern) => pattern.test(req.path));
 }
 

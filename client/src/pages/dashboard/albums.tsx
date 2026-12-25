@@ -56,6 +56,8 @@ import ViewDayOutlined from '@mui/icons-material/ViewDayOutlined';
 import GridViewOutlined from '@mui/icons-material/GridViewOutlined';
 import ViewQuiltOutlined from '@mui/icons-material/ViewQuiltOutlined';
 import TimelineOutlined from '@mui/icons-material/TimelineOutlined';
+import AddPhotoAlternateOutlined from '@mui/icons-material/AddPhotoAlternateOutlined';
+import LiveTvRounded from '@mui/icons-material/LiveTvRounded';
 import {
   ApiError,
   addAlbumMember,
@@ -977,6 +979,76 @@ function MembersPanel({ album, onChange }: { album: Album; onChange: (album: Alb
   );
 }
 
+function GuestPanel({ album, onChange }: { album: Album; onChange: (album: Album) => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const request = album.guestUpload || null;
+
+  const toggle = async (on: boolean) => {
+    setBusy(true);
+    try {
+      const { album: updated } = await updateAlbum(album.id, { guestUpload: on });
+      onChange(updated);
+      toast(on ? t('Gäste können jetzt Bilder beitragen') : t('Gäste können nichts mehr beitragen'), { variant: 'success' });
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : t('Das hat nicht geklappt.'), { variant: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Box sx={{ mb: 3, p: 2, borderRadius: `${radius.md}px`, bgcolor: c.surfaceContainer }}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="subtitle2" id="guest-panel" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <AddPhotoAlternateOutlined fontSize="small" />
+            {t('Gäste laden mit hoch')}
+          </Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5, maxWidth: 640 }}>
+            {t(
+              'Für Feiern und Ausflüge: Auf der Albumseite erscheint ein Knopf, über den alle ohne Konto Bilder und Videos beitragen. Sie landen direkt in diesem Album.'
+            )}
+          </Typography>
+        </Box>
+        <Switch
+          checked={Boolean(request)}
+          disabled={busy}
+          onChange={(event) => void toggle(event.target.checked)}
+          slotProps={{ input: { 'aria-labelledby': 'guest-panel' } }}
+        />
+      </Box>
+      {request && (
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1.5 }}>
+          <CopyTextButton value={request.url} message={t('Link zum Hochladen kopiert')} variant="tonal" size="small">
+            {t('Link zum Hochladen')}
+          </CopyTextButton>
+          <Button size="small" startIcon={<QrCode2Rounded />} onClick={() => setQrOpen(true)}>
+            {t('QR-Code zum Aushängen')}
+          </Button>
+          <Button
+            size="small"
+            component="a"
+            href={`${album.url}${album.url.includes('?') ? '&' : '?'}live=1`}
+            target="_blank"
+            rel="noopener"
+            startIcon={<LiveTvRounded />}
+          >
+            {t('Live-Diashow')}
+          </Button>
+          <QrDialog
+            url={qrOpen ? request.url : null}
+            title={album.title}
+            poster={{ heading: album.title, text: t('Teile deine Fotos und Videos mit allen!') }}
+            onClose={() => setQrOpen(false)}
+          />
+        </Box>
+      )}
+    </Box>
+  );
+}
+
 function AlbumDetail({
   albumId,
   info,
@@ -1126,6 +1198,7 @@ function AlbumDetail({
               tn(items.length, '1 Datei', '{count} Dateien'),
               t('geändert {when}', { when: relativeMs(album.updatedAt) }),
               !owner && album.owner ? t('von {name}', { name: album.owner }) : '',
+              album.subscribers ? tn(album.subscribers, 'ein Abo', '{count} Abos') : '',
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -1234,6 +1307,9 @@ function AlbumDetail({
       </Box>
 
       {!smart && <MembersPanel album={album} onChange={(updated) => setAlbum(updated)} />}
+      {!smart && owner && info?.requests && album.visibility !== 'private' && (
+        <GuestPanel album={album} onChange={(updated) => setAlbum(updated)} />
+      )}
 
       {album.blocked && (
         <Alert severity="error" sx={{ mb: 2 }}>

@@ -24,6 +24,7 @@ const ELEMENTS = [
   'reactions',
   'comments',
   'palette',
+  'text',
   'footer',
 ];
 const OFF_BY_DEFAULT = new Set(['palette']);

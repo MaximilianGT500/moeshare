@@ -188,6 +188,7 @@ router.post('/api/auth/reset', guarded, requirePasswordLogin, async (req, res) =
   const found = await emails.peekReset(token);
   if (!found) throw gone('Dieser Link ist abgelaufen oder wurde schon benutzt. Fordere einen neuen an.', { code: 'expired' });
   users.validatePassword(password, found.user.username);
+  await users.assertNotLeaked(password);
   const user = await emails.consumeReset(token);
   await users.setPassword(user.id, password);
   const endedSessions = await sessions.revokeAll(user.id);

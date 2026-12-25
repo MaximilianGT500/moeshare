@@ -5,7 +5,7 @@ const path = require('path');
 const db = require('../lib/db');
 const { escapeHtml } = require('../lib/format');
 const { displayPath } = require('../lib/slugs');
-const { baseNameOf, filePaths } = require('../lib/storage');
+const { baseNameOf, extensionOf, filePaths } = require('../lib/storage');
 const { isSealedName } = require('../lib/sealed');
 const i18n = require('../lib/i18n');
 const imaging = require('../lib/imaging');
@@ -23,6 +23,8 @@ const profiles = require('./profileService');
 const subtitles = require('./subtitleService');
 const preferences = require('./preferenceService');
 const exif = require('../lib/exif');
+const stills = require('../lib/stills');
+const kinds = require('../lib/previewKinds');
 
 const TEXT_PREVIEW_BYTES = 512 * 1024;
 const NOTEBOOK_PREVIEW_BYTES = 8 * 1024 * 1024;
@@ -93,9 +95,13 @@ async function commentHint(record, design) {
 
 async function fileView(record, { access = { state: 'open' }, domain = null } = {}) {
   const { username, filename } = record;
-  const { type, isGif } = files.typeOf(filename, record.syntax);
+  const { type: declared, isGif } = files.typeOf(filename, record.syntax);
   const urls = files.urlsFor(record, { domain });
   const local = `/uploads/${username}/${filename}`;
+  const foreign = declared === 'image' && !stills.browserReady(extensionOf(filename));
+  const previewed = declared === 'image' && !isGif && storage.hasVariant(record, 'preview');
+  const type = foreign && !previewed ? 'file' : declared;
+  const picture = previewed ? `/uploads/${username}/preview/${filename}` : local;
   const hls = hlsState(record, type);
   const web = webState(record, type);
   const dominant =
@@ -149,13 +155,22 @@ async function fileView(record, { access = { state: 'open' }, domain = null } = 
       waveform: type === 'audio' ? files.peaksOf(record.waveform) : null,
       audio: type === 'audio' ? files.audioOf(record.audio_meta) : null,
       palette: type === 'image' || type === 'video' ? files.paletteOf(record.palette) : null,
+      converted: foreign && previewed ? extensionOf(filename).slice(1).toUpperCase() : null,
+      durationMs: Number(record.duration_ms) > 0 ? Number(record.duration_ms) : null,
+      projection: record.projection || null,
+      office: type === 'file' ? kinds.officeKind(filename, record.size_bytes) : null,
+      model: type === 'file' ? kinds.modelFormat(filename, record.size_bytes) : null,
+      recognized: record.recognized === 'text' && !(style.design.show && style.design.show.text === false),
+      private: protection.isRestricted(record),
+      shared: Boolean(access.shared),
+      downloadable: access.download !== false,
     },
     urls: {
-      view: urls.view,
+      view: access.url || urls.view,
       direct: urls.direct,
-      raw: local,
+      raw: foreign && previewed ? picture : local,
       download: `/download/${displayPath(slug)}`,
-      display: type === 'image' && !isGif && storage.hasVariant(record, 'preview') ? `/uploads/${username}/preview/${filename}` : local,
+      display: type === 'image' ? picture : local,
       poster: (type === 'video' || type === 'audio') && storage.hasVariant(record, 'poster') ? poster : null,
       hls: hls.ready ? `/uploads/${username}/m3u8/${path.basename(filePaths(username, filename).playlist)}` : null,
       playback: web.ready ? `/uploads/${username}/web/${path.basename(filePaths(username, filename).web)}` : null,
@@ -171,7 +186,7 @@ async function fileView(record, { access = { state: 'open' }, domain = null } = 
     reactions: reactions.enabled() && !record.max_views && !isSealedName(filename) ? await reactions.counts('f', record.id) : null,
     comments: await commentHint(record, style.design),
     frame:
-      frames.enabled() && !record.password_hash && !record.max_views && !isSealedName(filename)
+      frames.enabled() && !protection.isProtected(record) && !isSealedName(filename)
         ? `${domain || settings.get('site.baseUrl')}/frame/${encodeURIComponent(slug)}`
         : null,
   };
@@ -190,7 +205,7 @@ async function viewPage(record, { access = { state: 'open' }, domain = null, loc
   return {
     type,
     embed,
-    directUrl: files.urlsFor(record, { domain }).direct,
+    directUrl: files.urlsFor(record, { domain }).display,
     title: label,
     head: embeds.metaTags(record, embed, { domain, locale }),
     noscript: `<p style="font-family:system-ui,sans-serif;padding:24px"><a href="${escapeHtml(local)}">${escapeHtml(label)} öffnen</a></p>`,
@@ -231,7 +246,7 @@ async function blurredPreview(record) {
 
 async function sampleRecord(user) {
   const row = await db.get(
-    `SELECT * FROM file_data WHERE username = ? AND ${files.LIVE} AND blocked_at IS NULL AND password_hash IS NULL AND max_views IS NULL
+    `SELECT * FROM file_data WHERE username = ? AND ${files.LIVE} AND blocked_at IS NULL AND password_hash IS NULL AND max_views IS NULL AND restricted = 0
      ORDER BY CASE WHEN resolution_width > 0 THEN 0 ELSE 1 END, id DESC LIMIT 1`,
     [user.username]
   );

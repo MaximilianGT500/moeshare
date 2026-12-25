@@ -7,6 +7,7 @@ const cache = require('../lib/cache');
 const { badRequest, conflict, notFound } = require('../lib/errors');
 const { ensureUserDirs } = require('../lib/storage');
 const passwords = require('../lib/passwords');
+const breaches = require('../lib/breaches');
 const settings = require('./settingsService');
 const files = require('./fileService');
 const identities = require('./identityService');
@@ -58,10 +59,17 @@ function validatePassword(password, username = '') {
   return password;
 }
 
+async function assertNotLeaked(password) {
+  if (!password || !settings.get('auth.breachCheck')) return;
+  const found = await breaches.occurrences(password);
+  if (found) throw badRequest('Dieses Passwort steht in bekannten Datenlecks. Nimm ein anderes.', { field: 'password', code: 'leaked' });
+}
+
 async function validateNewAccount(username, password) {
   const name = validateUsername(username);
   if (await findByName(name)) throw conflict('Dieser Benutzername ist schon vergeben.', { field: 'username' });
   if (password) validatePassword(password, name);
+  await assertNotLeaked(password);
   return name;
 }
 
@@ -125,6 +133,7 @@ async function create({
 async function setPassword(userId, password, { mustChange = false } = {}) {
   const user = await findOrFail(userId);
   validatePassword(password, user.username);
+  await assertNotLeaked(password);
   await db.run('UPDATE users SET password = ?, password_changed_at = ?, must_change_password = ? WHERE id = ?', [
     await hashPassword(password),
     Date.now(),
@@ -302,6 +311,7 @@ module.exports = {
   countActiveAdmins,
   validateNewAccount,
   validatePassword,
+  assertNotLeaked,
   verifyPassword,
   generatePassword,
   hashPassword,

@@ -21,6 +21,7 @@ export const DESIGN_ELEMENTS: DesignElement[] = [
   'reactions',
   'comments',
   'palette',
+  'text',
   'footer',
 ];
 
@@ -141,6 +142,7 @@ export const ELEMENT_LABELS: Record<DesignElement, () => string> = {
   reactions: () => t('Reaktionen'),
   comments: () => t('Kommentare'),
   palette: () => t('Farbpalette'),
+  text: () => t('Erkannter Text'),
   footer: () => t('Fußzeile mit Links'),
 };
 

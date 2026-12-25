@@ -30,10 +30,20 @@ import StarBorderRounded from '@mui/icons-material/StarBorderRounded';
 import CodeRounded from '@mui/icons-material/CodeRounded';
 import ForwardToInboxRounded from '@mui/icons-material/ForwardToInboxRounded';
 import WallpaperRounded from '@mui/icons-material/WallpaperRounded';
+import AutorenewRounded from '@mui/icons-material/AutorenewRounded';
+import DeleteSweepOutlined from '@mui/icons-material/DeleteSweepOutlined';
+import DocumentScannerOutlined from '@mui/icons-material/DocumentScannerOutlined';
+import KeyRounded from '@mui/icons-material/KeyRounded';
+import PublicRounded from '@mui/icons-material/PublicRounded';
+import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
+import MovieFilterOutlined from '@mui/icons-material/MovieFilterOutlined';
+import ThreeSixtyRounded from '@mui/icons-material/ThreeSixtyRounded';
 import MenuItemField from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import { PaletteSwatches, audioByline, hasAudioMeta } from '../../components/MediaExtras';
 import { Comments } from '../../components/Comments';
+import { MediaBridgeProvider, useMediaBridge } from '../../components/mediaBridge';
+import { RecognizedPanel } from '../../components/RecognizedPanel';
 import { readBoot } from '../../lib/boot';
 import { isSealedName } from '../../lib/sealed';
 import { QrDialog } from '../../components/QrDialog';
@@ -41,7 +51,16 @@ import MenuItem from '@mui/material/MenuItem';
 import type { AudioMeta, CameraInfo, DashboardBoot, FileItem, Subtitle } from '../../lib/types';
 import { hasCamera, settingsText, takenText } from '../../lib/camera';
 import { PeaksWaveform } from '../../components/PeaksWaveform';
-import { extensionOf, formatBytes, formatDate, formatDateTime, formatNumber, parseServerDate, relativeFromServer } from '../../lib/format';
+import {
+  extensionOf,
+  formatBytes,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  parseServerDate,
+  playTime,
+  relativeFromServer,
+} from '../../lib/format';
 import { shareFormats } from '../../lib/share';
 import { meaningfulColor, mix } from '../../lib/color';
 import { CopyIconButton, CopyTextButton } from '../../components/CopyButton';
@@ -52,6 +71,8 @@ import { StatsPanel } from '../../components/StatsView';
 import { fetchFileStats, fetchSubtitles, fileContentUrl } from '../../lib/api';
 import { FontSample, isFontName } from '../../components/FontPreview';
 import { stopAudio } from './audioPlayer';
+import { canRead, useFileText, type TextAbilities } from './fileText';
+import { ViewerPicture, ViewerStage, stageOf } from './viewerStages';
 import { c, ease, elevation, fileTypeColor, fonts, radius } from '../../theme/tokens';
 import { t, tn } from '../../lib/i18n';
 
@@ -82,10 +103,18 @@ interface ViewerProps {
   onStar?: (file: FileItem) => void;
   onCodes?: (file: FileItem) => void;
   onEmail?: (file: FileItem) => void;
+  onShares?: (file: FileItem) => void;
+  onPrivate?: (file: FileItem) => void;
+  onConvert?: (file: FileItem) => void;
+  onChanged?: (file: FileItem) => void;
+  reading?: TextAbilities;
   trash?: boolean;
   paused?: boolean;
   tracksVersion?: number;
 }
+
+const NO_READING: TextAbilities = { ocr: false, transcribe: false };
+const TEXT_ROOM = 232;
 
 interface Rect {
   left: number;
@@ -242,7 +271,7 @@ function FileStats({ id }: { id: number }) {
   return <StatsPanel load={load} compact />;
 }
 
-function InfoPanel({ file, stats }: { file: FileItem; stats: boolean }) {
+function InfoPanel({ file, stats, onShares }: { file: FileItem; stats: boolean; onShares?: (file: FileItem) => void }) {
   const date = parseServerDate(file.date);
   return (
     <Box sx={{ p: 3, overflowY: 'auto', height: '100%' }}>
@@ -260,6 +289,16 @@ function InfoPanel({ file, stats }: { file: FileItem; stats: boolean }) {
         {file.width > 0 && file.height > 0 && (
           <DetailRow label={t('Auflösung')}>
             {formatNumber(file.width)} × {formatNumber(file.height)} px
+          </DetailRow>
+        )}
+        {file.durationMs ? <DetailRow label={t('Länge')}>{playTime(file.durationMs / 1000)}</DetailRow> : null}
+        {file.projection === 'equirect' && <DetailRow label={t('Aufnahme')}>{t('360°, zum Umsehen')}</DetailRow>}
+        {file.private && (
+          <DetailRow label={t('Sichtbarkeit')}>
+            {t('Privat')}
+            <Typography variant="caption" component="p" sx={{ color: 'text.secondary' }}>
+              {t('Nur du und wer einen Freigabelink hat.')}
+            </Typography>
           </DetailRow>
         )}
         <DetailRow label={t('Hochgeladen')}>
@@ -358,6 +397,11 @@ function InfoPanel({ file, stats }: { file: FileItem; stats: boolean }) {
         {file.type === 'image' && !isSealedName(file.filename) && readBoot<DashboardBoot>().options?.transforms && (
           <ResizeLink file={file} />
         )}
+        {onShares && (
+          <Button variant="tonal" startIcon={<KeyRounded />} onClick={() => onShares(file)} sx={{ justifySelf: 'start', mt: 0.5 }}>
+            {t('Freigabelinks')}
+          </Button>
+        )}
       </Box>
 
       {readBoot<DashboardBoot>().options?.comments !== 'off' && !isSealedName(file.filename) && !file.deletedAt && (
@@ -380,6 +424,8 @@ function InfoPanel({ file, stats }: { file: FileItem; stats: boolean }) {
 
 function AudioWithPeaks({ file }: { file: FileItem }) {
   const ref = useRef<HTMLAudioElement>(null);
+  const attach = useMediaBridge()?.register;
+  useEffect(() => attach?.(ref.current) || undefined, [attach]);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   return (
@@ -515,7 +561,15 @@ function MediaCard({ file }: { file: FileItem }) {
   );
 }
 
-export function Viewer({
+export function Viewer(props: ViewerProps) {
+  return (
+    <MediaBridgeProvider>
+      <ViewerScreen {...props} />
+    </MediaBridgeProvider>
+  );
+}
+
+function ViewerScreen({
   files,
   state,
   frameFor,
@@ -536,10 +590,16 @@ export function Viewer({
   onStar,
   onCodes,
   onEmail,
+  onShares,
+  onPrivate,
+  onConvert,
+  onChanged,
+  reading = NO_READING,
   trash = false,
   paused = false,
   tracksVersion = 0,
 }: ViewerProps) {
+  const bridge = useMediaBridge();
   const open = state !== null;
   const index = state ? state.index : null;
   const file = open ? (files[index!] ?? null) : null;
@@ -550,7 +610,8 @@ export function Viewer({
   const [phase, setPhase] = useState<'opening' | 'open' | 'closing'>('opening');
   const [direction, setDirection] = useState(0);
   const [natural, setNatural] = useState<Record<string, { w: number; h: number }>>({});
-  const [fullLoaded, setFullLoaded] = useState<Record<string, boolean>>({});
+  const [flat, setFlat] = useState<Record<number, boolean>>({});
+  const recognized = useFileText(file, onChanged);
   const [shareAnchor, setShareAnchor] = useState<HTMLElement | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
@@ -602,6 +663,7 @@ export function Viewer({
   }, [open, index, files]);
 
   const panelVisible = panelOpen && !phone;
+  const textOpen = recognized.open;
   const stage: Rect = useMemo(() => {
     const pad = phone ? 8 : 24;
     const right = panelVisible && wide ? PANEL : 0;
@@ -609,9 +671,9 @@ export function Viewer({
       left: pad,
       top: TOPBAR + pad / 2,
       width: Math.max(80, viewport.w - right - pad * 2),
-      height: Math.max(80, viewport.h - TOPBAR - pad * (phone ? 1 : 1.5) - (phone ? 56 : 0)),
+      height: Math.max(80, viewport.h - TOPBAR - pad * (phone ? 1 : 1.5) - (phone ? 56 : 0) - (textOpen ? TEXT_ROOM : 0)),
     };
-  }, [viewport, panelVisible, wide, phone]);
+  }, [viewport, panelVisible, wide, phone, textOpen]);
 
   const targetFor = useCallback(
     (item: FileItem): Rect => {
@@ -640,16 +702,22 @@ export function Viewer({
     if (!file || phase === 'closing') return;
     const el = frameFor(file.filename);
     const rect = el?.getBoundingClientRect();
-    const visual = file.type === 'image' || file.type === 'video';
+    const visual = (file.type === 'image' || file.type === 'video') && !stageOf(file, Boolean(flat[file.id]));
     const onScreen = rect && rect.width > 0 && rect.bottom > TOPBAR && rect.top < window.innerHeight;
     setCloseTarget(visual && rect && onScreen ? flipFrom(rect, targetFor(file)) : { opacity: 0, scale: 0.92, x: 0, y: 0 });
     setPhase('closing');
-  }, [file, phase, frameFor, targetFor]);
+  }, [file, phase, frameFor, targetFor, flat]);
 
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || shareAnchor || moreAnchor || paused) return;
+      if (
+        (event.target as HTMLElement).closest?.(
+          'input, textarea, select, [contenteditable], [role="slider"], [role="dialog"] [role="dialog"]'
+        )
+      )
+        return;
       if (event.key === 'ArrowRight') go(1);
       else if (event.key === 'ArrowLeft') go(-1);
       else if (event.key === 'i') setPanelOpen((v) => !v);
@@ -662,12 +730,23 @@ export function Viewer({
   if (!open || !file) return null;
 
   const target = targetFor(file);
-  const visual = file.type === 'image' || file.type === 'video';
+  const pictured = file.type === 'image' || file.type === 'video';
+  const stageKind = stageOf(file, Boolean(flat[file.id]));
+  const visual = pictured && !stageKind;
+  const readable = canRead(file, reading) && !stageKind;
+  const spoken = file.type !== 'image';
+  const textLabel = file.recognized
+    ? spoken
+      ? t('Mitschrift')
+      : t('Text im Bild')
+    : spoken
+      ? t('Mitschrift erstellen')
+      : t('Text erkennen');
+  const textIcon = spoken ? <SubtitlesOutlined /> : <DocumentScannerOutlined />;
   const color = meaningfulColor(file.color);
   const isOpening = phase === 'opening' && file.filename === state!.openedWith && !!state!.origin && visual;
   const thumb = file.isGif ? file.urls.direct : file.urls.preview;
-  const fullSrc = file.urls.direct;
-  const showFull = file.type === 'image' && fullLoaded[file.filename];
+  const fullSrc = file.urls.display || file.urls.direct;
 
   const finishClose = () => {
     onHide(null);
@@ -709,7 +788,7 @@ export function Viewer({
           style={{ position: 'absolute', inset: 0, background: '#09070d', overflow: 'hidden' }}
         >
           <AnimatePresence initial={false}>
-            {visual && (
+            {pictured && (
               <m.img
                 key={file.filename}
                 src={thumb}
@@ -731,7 +810,7 @@ export function Viewer({
               />
             )}
           </AnimatePresence>
-          {!visual && color && (
+          {!pictured && color && (
             <Box
               sx={{ position: 'absolute', inset: 0, background: `radial-gradient(60% 50% at 50% 40%, ${mix(color, 30)}, transparent)` }}
             />
@@ -781,6 +860,12 @@ export function Viewer({
                   </Box>
                 </Box>
               )}
+              {file.private && (
+                <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, color: '#b9d2ff' }}>
+                  <VisibilityOffOutlined sx={{ fontSize: 14 }} />
+                  {t('Privat')}
+                </Box>
+              )}
             </Typography>
           </Box>
           {!phone && (
@@ -793,6 +878,13 @@ export function Viewer({
             >
               {t('Link kopieren')}
             </CopyTextButton>
+          )}
+          {readable && !phone && (
+            <Tooltip title={textLabel}>
+              <IconButton aria-label={textLabel} aria-pressed={textOpen} onClick={recognized.toggle} sx={glassButton}>
+                {textIcon}
+              </IconButton>
+            </Tooltip>
           )}
           {onStar && !phone && (
             <Tooltip title={file.starred ? t('Aus Favoriten entfernen') : t('Zu Favoriten')}>
@@ -837,7 +929,11 @@ export function Viewer({
               </IconButton>
             </Tooltip>
           )}
-          {(phone || onVersions || onWarning || ((onClip || onSubtitles || onPoster) && file.type === 'video')) && (
+          {(phone ||
+            onVersions ||
+            onWarning ||
+            onPrivate ||
+            ((onClip || onSubtitles || onPoster || onConvert) && file.type === 'video')) && (
             <Tooltip title={t('Mehr')}>
               <IconButton
                 aria-label={t('Weitere Aktionen')}
@@ -904,6 +1000,19 @@ export function Viewer({
               {t('Per E-Mail senden')}
             </MenuItem>
           )}
+          {onShares && !file.blocked && (
+            <MenuItem
+              onClick={() => {
+                setShareAnchor(null);
+                onShares(file);
+              }}
+            >
+              <ListItemIcon>
+                <KeyRounded />
+              </ListItemIcon>
+              {t('Freigabelinks')}
+            </MenuItem>
+          )}
         </Menu>
         <QrDialog
           url={qrOpen ? file.urls.view : null}
@@ -920,6 +1029,30 @@ export function Viewer({
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
           slotProps={{ root: { sx: { zIndex: 1500 } } }}
         >
+          {readable && phone && (
+            <MenuItem
+              onClick={() => {
+                setMoreAnchor(null);
+                recognized.toggle();
+              }}
+            >
+              <ListItemIcon>{textIcon}</ListItemIcon>
+              {textLabel}
+            </MenuItem>
+          )}
+          {pictured && file.projection === 'equirect' && flat[file.id] && (
+            <MenuItem
+              onClick={() => {
+                setMoreAnchor(null);
+                setFlat((current) => ({ ...current, [file.id]: false }));
+              }}
+            >
+              <ListItemIcon>
+                <ThreeSixtyRounded />
+              </ListItemIcon>
+              {t('Als 360°-Aufnahme ansehen')}
+            </MenuItem>
+          )}
           {onClip && file.type === 'video' && (
             <MenuItem
               onClick={() => {
@@ -931,6 +1064,19 @@ export function Viewer({
                 <ContentCutRounded />
               </ListItemIcon>
               {t('Kürzen oder GIF machen')}
+            </MenuItem>
+          )}
+          {onConvert && file.type === 'video' && (
+            <MenuItem
+              onClick={() => {
+                setMoreAnchor(null);
+                onConvert(file);
+              }}
+            >
+              <ListItemIcon>
+                <MovieFilterOutlined />
+              </ListItemIcon>
+              {t('Verkleinern oder umwandeln')}
             </MenuItem>
           )}
           {onSubtitles && file.type === 'video' && (
@@ -996,6 +1142,17 @@ export function Viewer({
               {typeof file.warning === 'string' ? t('Inhaltswarnung entfernen') : t('Inhaltswarnung setzen')}
             </MenuItem>
           )}
+          {onPrivate && !file.blocked && (
+            <MenuItem
+              onClick={() => {
+                setMoreAnchor(null);
+                onPrivate(file);
+              }}
+            >
+              <ListItemIcon>{file.private ? <PublicRounded /> : <VisibilityOffOutlined />}</ListItemIcon>
+              {file.private ? t('Öffentlich machen') : t('Privat schalten')}
+            </MenuItem>
+          )}
           {phone && (
             <MenuItem
               onClick={() => {
@@ -1028,7 +1185,7 @@ export function Viewer({
                 if (phase === 'closing') finishClose();
                 else if (phase === 'opening') setPhase('open');
               }}
-              drag={file.type === 'image' && phase === 'open' ? 'x' : false}
+              drag={file.type === 'image' && phase === 'open' && !textOpen && !bridge?.picking ? 'x' : false}
               dragSnapToOrigin
               dragElastic={0.35}
               onDragEnd={onDragEnd}
@@ -1048,41 +1205,17 @@ export function Viewer({
               }}
             >
               {file.type === 'image' ? (
-                <>
-                  <img
-                    src={thumb}
-                    alt={file.filename}
-                    draggable={false}
-                    onLoad={(event) => {
-                      const img = event.currentTarget;
-                      if (!file.width && img.naturalWidth) {
-                        setNatural((prev) => ({ ...prev, [file.filename]: { w: img.naturalWidth, h: img.naturalHeight } }));
-                      }
-                    }}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', userSelect: 'none' }}
-                  />
-                  {!file.isGif && (
-                    <img
-                      src={fullSrc}
-                      alt=""
-                      aria-hidden
-                      draggable={false}
-                      onLoad={() => setFullLoaded((prev) => ({ ...prev, [file.filename]: true }))}
-                      style={{
-                        position: 'absolute',
-                        inset: 0,
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        opacity: showFull ? 1 : 0,
-                        transition: 'opacity 240ms',
-                        userSelect: 'none',
-                      }}
-                    />
-                  )}
-                </>
+                <ViewerPicture
+                  file={file}
+                  thumb={thumb}
+                  full={fullSrc}
+                  text={textOpen ? recognized.text : null}
+                  active={phase === 'open'}
+                  onNatural={(w, h) => setNatural((prev) => ({ ...prev, [file.filename]: { w, h } }))}
+                />
               ) : (
                 <VideoPlayer
+                  ref={bridge?.register}
                   src={file.urls.playback || file.urls.direct}
                   poster={file.urls.preview}
                   autoPlay={phase !== 'closing'}
@@ -1122,9 +1255,61 @@ export function Viewer({
                 pointerEvents: 'none',
               }}
             >
-              <Box sx={{ pointerEvents: 'auto' }}>
-                <MediaCard file={file} />
-              </Box>
+              {stageKind ? (
+                <ViewerStage
+                  file={file}
+                  kind={stageKind}
+                  width={stage.width}
+                  height={stage.height}
+                  onFlat={() => setFlat((current) => ({ ...current, [file.id]: true }))}
+                />
+              ) : (
+                <Box sx={{ pointerEvents: 'auto' }}>
+                  <MediaCard file={file} />
+                </Box>
+              )}
+            </m.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {textOpen && phase !== 'closing' && (
+            <m.div
+              key="text"
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 24, transition: { duration: 0.18 } }}
+              transition={{ duration: 0.32, ease: ease.emphasizedDecelerate }}
+              style={{ position: 'absolute', left: stage.left, width: stage.width, bottom: phone ? 60 : 16, zIndex: 3 }}
+            >
+              <RecognizedPanel
+                text={recognized.text}
+                error={recognized.error}
+                busy={recognized.busy}
+                spoken={spoken}
+                room={TEXT_ROOM - 110}
+                onClose={recognized.toggle}
+                actions={
+                  recognized.text && (reading.ocr || spoken) ? (
+                    <>
+                      {canRead({ ...file, recognized: false }, reading) && (
+                        <Tooltip title={t('Neu erkennen')} slotProps={{ popper: { sx: { zIndex: 1500 } } }}>
+                          <IconButton size="small" aria-label={t('Neu erkennen')} onClick={recognized.again}>
+                            <AutorenewRounded fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {recognized.text.text && (
+                        <Tooltip title={t('Text verwerfen')} slotProps={{ popper: { sx: { zIndex: 1500 } } }}>
+                          <IconButton size="small" aria-label={t('Text verwerfen')} onClick={() => void recognized.forget()}>
+                            <DeleteSweepOutlined fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </>
+                  ) : null
+                }
+              />
             </m.div>
           )}
         </AnimatePresence>
@@ -1218,7 +1403,7 @@ export function Viewer({
                   boxShadow: wide ? 'none' : elevation[4],
                 }}
               >
-                <InfoPanel file={file} stats={statsEnabled} />
+                <InfoPanel file={file} stats={statsEnabled} onShares={isSealedName(file.filename) || file.blocked ? undefined : onShares} />
               </Box>
             </m.aside>
           )}

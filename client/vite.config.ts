@@ -33,6 +33,8 @@ export default defineConfig({
         legal: entry('legal'),
         request: entry('request'),
         phone: entry('phone'),
+        guest: entry('guest'),
+        developer: entry('developer'),
       },
       output: {
         entryFileNames: 'assets/[name]-[hash].js',

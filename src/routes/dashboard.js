@@ -29,6 +29,7 @@ const versions = require('../services/versionService');
 const resumable = require('../services/resumableService');
 const watermarks = require('../services/watermarkService');
 const clips = require('../services/clipService');
+const compose = require('../services/composeService');
 const jobs = require('../services/jobService');
 const search = require('../services/searchService');
 const addresses = require('../services/addressService');
@@ -44,7 +45,11 @@ const posters = require('../services/posterService');
 const phone = require('../services/phoneService');
 const comments = require('../services/commentService');
 const transforms = require('../services/transformService');
+const shares = require('../services/shareLinkService');
+const ocr = require('../services/ocrService');
+const ai = require('../services/aiService');
 const media = require('../lib/media');
+const slugs = require('../lib/slugs');
 const { lineDiff } = require('../lib/diff');
 
 const router = express.Router();
@@ -52,6 +57,10 @@ const mailLimiter = limiter({ windowMs: 60 * 1000, limit: 10 });
 const mailShareOn = (req, res, next) =>
   next(mailShare.enabled() ? undefined : forbidden('Teilen per E-Mail ist auf diesem Server abgeschaltet.'));
 const signedIn = requireApi();
+const readable = requireApi({ scope: 'read' });
+const editing = requireApi({ scope: 'edit' });
+const uploading = requireApi({ scope: 'upload' });
+const deleting = requireApi({ scope: 'delete' });
 
 const GALLERY_PAGE_SIZE = 40;
 
@@ -95,6 +104,11 @@ function uploadOptions(prefs, user, watermark) {
     phone: phone.enabled(),
     comments: comments.mode(),
     transforms: transforms.enabled(),
+    shareLinks: shares.enabled(),
+    ocr: ocr.enabled(),
+    describe: ai.canDescribe(),
+    transcribe: ai.canTranscribe(),
+    private: prefs.private === true,
   };
 }
 
@@ -144,7 +158,24 @@ router.get('/api/qr.svg', signedIn, (req, res) => {
   res.type('image/svg+xml').send(qrSvg(value, { quietZone: 4 }));
 });
 
-router.get('/api/files', signedIn, async (req, res) => {
+router.get('/api/url-styles/examples', signedIn, async (req, res) => {
+  const style = String(req.query.style || '');
+  if (!slugs.STYLES.includes(style)) throw badRequest('Diesen Adressstil gibt es nicht.', { field: 'style' });
+  const prefs = style === 'own' ? await preferences.get(req.user.id) : null;
+  const phrases = prefs ? (prefs.phrases.length ? prefs.phrases : settings.get('uploads.phrases')) : [];
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    style,
+    examples: slugs.examples(style, {
+      count: Math.max(1, Math.min(20, Number(req.query.count) || 6)),
+      language: settings.get('site.language'),
+      phrases,
+    }),
+    phrases: phrases.length,
+  });
+});
+
+router.get('/api/files', readable, async (req, res) => {
   const prefs = await preferences.get(req.user.id);
   res.json(
     await files.listForUser(req.user.username, {
@@ -167,7 +198,7 @@ router.get('/api/files', signedIn, async (req, res) => {
   );
 });
 
-router.get('/api/stats/calendar', signedIn, async (req, res) => {
+router.get('/api/stats/calendar', readable, async (req, res) => {
   const year = Number.parseInt(req.query.year, 10);
   res.json(
     await files.calendar(req.user.username, {
@@ -178,17 +209,17 @@ router.get('/api/stats/calendar', signedIn, async (req, res) => {
   );
 });
 
-router.get('/api/files/year', signedIn, async (req, res) => {
+router.get('/api/files/year', readable, async (req, res) => {
   const prefs = await preferences.get(req.user.id);
   res.json(await years.review(req.user.username, req.query.year, { domain: displayDomain(prefs, req.user.username) }));
 });
 
-router.get('/api/files/memories', signedIn, async (req, res) => {
+router.get('/api/files/memories', readable, async (req, res) => {
   const prefs = await preferences.get(req.user.id);
   res.json({ memories: await files.memoriesFor(req.user.username, { domain: displayDomain(prefs, req.user.username) }) });
 });
 
-router.get('/api/files/cleanup', signedIn, async (req, res) => {
+router.get('/api/files/cleanup', readable, async (req, res) => {
   const kind = files.CLEANUP_KINDS.includes(req.query.kind) ? req.query.kind : 'large';
   const prefs = await preferences.get(req.user.id);
   const result = await files.cleanupFor(req.user.username, {
@@ -225,11 +256,11 @@ router.get('/api/files/zip', signedIn, async (req, res) => {
   );
 });
 
-router.get('/api/files/duplicates', signedIn, async (req, res) => {
+router.get('/api/files/duplicates', readable, async (req, res) => {
   res.json(await files.duplicates(req.user.username));
 });
 
-router.get('/api/stats/overview', signedIn, async (req, res) => {
+router.get('/api/stats/overview', readable, async (req, res) => {
   const overview = await stats.overview(req.user.username, { days: req.query.days });
   const records = await Promise.all(overview.top.map((entry) => files.findById(entry.id)));
   const top = overview.top
@@ -251,7 +282,7 @@ router.get('/api/stats/overview', signedIn, async (req, res) => {
   });
 });
 
-router.get('/api/trash', signedIn, async (req, res) => {
+router.get('/api/trash', readable, async (req, res) => {
   res.json({
     ...(await files.listForUser(req.user.username, { page: req.query.page, limit: req.query.limit, trash: true })),
     summary: await files.trashSummary(req.user.username),
@@ -282,17 +313,17 @@ router.delete('/api/trash', signedIn, async (req, res) => {
   res.json({ ok: true, count, summary: await files.trashSummary(req.user.username) });
 });
 
-router.get('/api/tags', signedIn, async (req, res) => {
+router.get('/api/tags', readable, async (req, res) => {
   res.json({ tags: await files.tagsFor(req.user.username) });
 });
 
-router.patch('/api/tags/:tag', signedIn, async (req, res) => {
+router.patch('/api/tags/:tag', editing, async (req, res) => {
   const name = typeof (req.body || {}).name === 'string' ? req.body.name : '';
   const result = await files.renameTag(req.user.username, req.params.tag, name);
   res.json({ ok: true, ...result, tags: await files.tagsFor(req.user.username) });
 });
 
-router.delete('/api/tags/:tag', signedIn, async (req, res) => {
+router.delete('/api/tags/:tag', editing, async (req, res) => {
   const removed = await files.deleteTag(req.user.username, req.params.tag);
   res.json({ ok: true, files: removed, tags: await files.tagsFor(req.user.username) });
 });
@@ -303,7 +334,7 @@ async function ownedFile(req) {
   return record;
 }
 
-router.get('/api/files/:id', signedIn, async (req, res) => {
+router.get('/api/files/:id', readable, async (req, res) => {
   const [file] = await files.withTags([await ownedFile(req)]);
   res.json({ file });
 });
@@ -322,7 +353,7 @@ function posterBody(req, res, next) {
   });
 }
 
-router.post('/api/files/:id/poster', signedIn, posterBody, async (req, res) => {
+router.post('/api/files/:id/poster', editing, posterBody, async (req, res) => {
   const record = await ownedFile(req);
   const updated = Buffer.isBuffer(req.body)
     ? await posters.useImage(record, req.body)
@@ -331,47 +362,71 @@ router.post('/api/files/:id/poster', signedIn, posterBody, async (req, res) => {
   res.json({ file });
 });
 
-router.delete('/api/files/:id/poster', signedIn, async (req, res) => {
+router.delete('/api/files/:id/poster', editing, async (req, res) => {
   const [file] = await files.withTags([await posters.reset(await ownedFile(req))]);
   res.json({ file });
 });
 
-router.get('/api/files/:id/subtitles', signedIn, async (req, res) => {
+router.get('/api/files/:id/subtitles', readable, async (req, res) => {
   const record = await ownedVideo(req);
   res.json({ subtitles: await subtitles.list(record.id) });
 });
 
-router.post('/api/files/:id/subtitles', signedIn, async (req, res) => {
+router.post('/api/files/:id/subtitles', editing, async (req, res) => {
   const record = await ownedVideo(req);
   const created = await subtitles.add(record.id, req.body);
   res.status(201).json({ subtitle: created, subtitles: await subtitles.list(record.id) });
 });
 
-router.patch('/api/files/:id/subtitles/:subtitleId', signedIn, async (req, res) => {
+router.patch('/api/files/:id/subtitles/:subtitleId', editing, async (req, res) => {
   const record = await ownedVideo(req);
   const updated = await subtitles.update(record.id, req.params.subtitleId, req.body);
   res.json({ subtitle: updated, subtitles: await subtitles.list(record.id) });
 });
 
-router.delete('/api/files/:id/subtitles/:subtitleId', signedIn, async (req, res) => {
+router.delete('/api/files/:id/subtitles/:subtitleId', editing, async (req, res) => {
   const record = await ownedVideo(req);
   await subtitles.remove(record.id, req.params.subtitleId);
   res.json({ ok: true, subtitles: await subtitles.list(record.id) });
 });
 
-router.post('/api/files/:id/email', signedIn, mailShareOn, mailLimiter, async (req, res) => {
+router.post('/api/files/:id/email', editing, mailShareOn, mailLimiter, async (req, res) => {
   const record = await ownedFile(req);
   const result = await mailShare.shareFile(req.user, record, req.body || {});
   audit.log('file_emailed', { userId: req.user.id, req, details: { file: record.filename, recipients: result.sent } });
   res.json({ ok: true, ...result });
 });
 
-router.get('/api/files/:id/stats', signedIn, async (req, res) => {
+router.get('/api/files/:id/shares', readable, async (req, res) => {
+  const record = await ownedFile(req);
+  res.json({ enabled: shares.enabled(), shares: await shares.list(req.user, record.id) });
+});
+
+router.post('/api/files/:id/shares', editing, async (req, res) => {
+  const created = await shares.create(req.user, await ownedFile(req), req.body || {});
+  const [file] = await files.withTags([created.record]);
+  res.status(201).json({ share: created.share, shares: await shares.list(req.user, created.record.id), file });
+});
+
+router.get('/api/shares', readable, async (req, res) => {
+  res.json({ enabled: shares.enabled(), shares: await shares.overview(req.user) });
+});
+
+router.patch('/api/shares/:id', editing, async (req, res) => {
+  res.json({ share: await shares.update(req.user, req.params.id, req.body || {}) });
+});
+
+router.delete('/api/shares/:id', editing, async (req, res) => {
+  const { fileId } = await shares.remove(req.user, req.params.id);
+  res.json({ ok: true, shares: await shares.list(req.user, fileId) });
+});
+
+router.get('/api/files/:id/stats', readable, async (req, res) => {
   const record = await ownedFile(req);
   res.json(await stats.series('f', record.id, { days: req.query.days }));
 });
 
-router.get('/api/files/:id/versions', signedIn, async (req, res) => {
+router.get('/api/files/:id/versions', readable, async (req, res) => {
   const record = await ownedFile(req);
   const [file] = await files.withTags([record]);
   res.json({ file, versions: await versions.list(record), enabled: versions.enabled(), keep: settings.get('uploads.versionsKeep') });
@@ -382,11 +437,11 @@ async function ownedVersion(req) {
   return { record, version: await versions.find(record, req.params.versionId) };
 }
 
-router.post('/api/files/:id/versions/:versionId/restore', signedIn, async (req, res) => {
+router.post('/api/files/:id/versions/:versionId/restore', editing, async (req, res) => {
   const { record } = await ownedVersion(req);
   const updated = await versions.restore(record, req.params.versionId);
   const { type } = files.typeOf(updated.filename, updated.syntax);
-  if (type === 'text') search.indexLater(updated);
+  search.indexLater(updated);
   if (!Number(updated.resolution_width) && (type === 'image' || type === 'video')) uploads.analyzeLater(updated, type);
   const [file] = await files.withTags([updated]);
   res.json({ ok: true, file, versions: await versions.list(updated) });
@@ -399,7 +454,7 @@ router.delete('/api/files/:id/versions/:versionId', signedIn, async (req, res) =
   res.json({ ok: true, file, versions: await versions.list(record) });
 });
 
-router.get('/api/files/:id/versions/:versionId/content', signedIn, async (req, res) => {
+router.get('/api/files/:id/versions/:versionId/content', readable, async (req, res) => {
   const { record, version } = await ownedVersion(req);
   const relative = `${record.username}/${version.filename}`;
   const local = path.join(config.paths.uploads, relative);
@@ -418,12 +473,22 @@ router.get('/api/files/:id/versions/:versionId/content', signedIn, async (req, r
   return res.sendFile(local, { dotfiles: 'deny', cacheControl: false });
 });
 
-router.post('/api/files/:id/clip', signedIn, async (req, res) => {
+router.post('/api/files/:id/clip', editing, async (req, res) => {
   const record = await ownedFile(req);
   res.status(202).json({ job: await clips.start(req.user, record, req.body || {}) });
 });
 
-router.get('/api/jobs/:id', signedIn, async (req, res) => {
+router.post('/api/files/:id/convert', editing, async (req, res) => {
+  const record = await ownedFile(req);
+  res.status(202).json({ job: await clips.convert(req.user, record, req.body || {}) });
+});
+
+router.post('/api/files/pdf', editing, async (req, res) => {
+  const body = req.body || {};
+  res.status(202).json({ job: await compose.start(req.user, body.ids, body) });
+});
+
+router.get('/api/jobs/:id', readable, async (req, res) => {
   const job = await jobs.get(req.user, req.params.id, { admin: req.user.isAdmin });
   if (job.error) job.error = { ...job.error, message: tr(req, job.error.message) };
   res.json({ job });
@@ -443,7 +508,7 @@ async function readText(entry) {
   return buffer.toString('utf8');
 }
 
-router.get('/api/files/:id/versions/:versionId/diff', signedIn, async (req, res) => {
+router.get('/api/files/:id/versions/:versionId/diff', readable, async (req, res) => {
   const { record, version } = await ownedVersion(req);
   if (files.typeOf(record.filename, record.syntax).type !== 'text' || files.typeOf(version.filename, record.syntax).type !== 'text') {
     throw badRequest('Nur Texte lassen sich Zeile für Zeile vergleichen.');
@@ -464,7 +529,7 @@ router.get('/api/files/:id/versions/:versionId/diff', signedIn, async (req, res)
   });
 });
 
-router.get('/api/files/:id/content', signedIn, async (req, res) => {
+router.get('/api/files/:id/content', readable, async (req, res) => {
   const record = await ownedFile(req);
   const relative = `${record.username}/${record.filename}`;
   const local = path.join(config.paths.uploads, relative);
@@ -476,7 +541,12 @@ router.get('/api/files/:id/content', signedIn, async (req, res) => {
   return res.sendFile(local, { dotfiles: 'deny', cacheControl: false });
 });
 
-router.patch('/api/files/:id', signedIn, async (req, res) => {
+router.delete('/api/files/:id', deleting, async (req, res) => {
+  const { trashed } = await files.discard(await ownedFile(req), { actorId: req.user.id });
+  res.json({ ok: true, trashed });
+});
+
+router.patch('/api/files/:id', editing, async (req, res) => {
   const record = await ownedFile(req);
   const body = req.body || {};
   const fields = {};
@@ -530,6 +600,14 @@ router.patch('/api/files/:id', signedIn, async (req, res) => {
       throw badRequest('Erwartet wird an, aus oder Standard.', { field: 'comments' });
     fields.comments = body.comments === null ? null : body.comments ? 1 : 0;
   }
+  if (body.private !== undefined) {
+    if (typeof body.private !== 'boolean') throw badRequest('Erwartet wird an oder aus.', { field: 'private' });
+    if (body.private !== protection.isRestricted(record)) fields.restricted = body.private ? protection.nextEpoch(record.restricted) : 0;
+  }
+  if (body.projection !== undefined) {
+    if (body.projection !== null && body.projection !== 'equirect') throw badRequest('Unbekannte Darstellung.', { field: 'projection' });
+    fields.projection = body.projection || '';
+  }
   const releaseNow = body.publishAt === null && Boolean(record.publish_at);
   if (body.publishAt !== undefined && body.publishAt !== null) fields.publish_at = files.publishTime(body.publishAt);
   const renamed =
@@ -568,6 +646,8 @@ const BULK_ACTIONS = [
   'unwarn',
   'star',
   'unstar',
+  'private',
+  'public',
 ];
 const TRASH_ACTIONS = ['restore', 'purge'];
 
@@ -609,6 +689,8 @@ router.post('/api/files/bulk', signedIn, async (req, res) => {
         ...(record.retention_at ? { expires_at: null, retention_at: null } : {}),
       });
     else if (action === 'unstar') await files.patch(record, { starred_at: null });
+    else if (action === 'private') await shares.setRestricted(record, true);
+    else if (action === 'public') await shares.setRestricted(record, false);
   }
   if (action === 'delete' && records.length) {
     webhook.notify(
@@ -620,12 +702,25 @@ router.post('/api/files/bulk', signedIn, async (req, res) => {
   res.json({ ok: true, count: records.length, trashed });
 });
 
-router.get('/api/stats-cards', signedIn, async (req, res) => {
+router.get('/api/stats-cards', readable, async (req, res) => {
   const [userStats, limits] = await Promise.all([files.userStats(req.user.username), quota.limitsFor(req.user)]);
   res.json({ ...userStats, quota: quotaInfo(limits) });
 });
 
-router.post('/api/fetch', signedIn, async (req, res) => {
+router.get('/api/me', readable, async (req, res) => {
+  const limits = await quota.limitsFor(req.user);
+  res.json({
+    username: req.user.username,
+    admin: Boolean(req.user.isAdmin),
+    usedBytes: limits.used,
+    quotaBytes: limits.quotaBytes,
+    maxFileBytes: limits.maxFileBytes,
+    scopes: req.token ? req.token.scopes : null,
+    server: { title: settings.get('site.title'), url: settings.get('site.baseUrl'), links: Boolean(settings.get('links.enabled')) },
+  });
+});
+
+router.post('/api/fetch', uploading, async (req, res) => {
   if (!settings.get('uploads.urlFetch')) throw forbidden('Das Hochladen per Link ist auf diesem Server abgeschaltet.');
   const limits = await quota.limitsFor(req.user);
   if (limits.remaining === 0) throw tooLarge(limits.message);

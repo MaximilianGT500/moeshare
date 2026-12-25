@@ -94,3 +94,11 @@ export function extensionOf(filename: string): string {
   const match = /\.([a-z0-9]{1,10})$/i.exec(filename);
   return match ? match[1].toLowerCase() : '';
 }
+
+export function playTime(seconds: number) {
+  const whole = Math.max(0, Math.floor(seconds || 0));
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const rest = String(whole % 60).padStart(2, '0');
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
+}

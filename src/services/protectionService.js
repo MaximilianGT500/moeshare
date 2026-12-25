@@ -59,6 +59,7 @@ function fileAccess(req, record, { now = Date.now() } = {}) {
   if (record.deleted_at) return { state: 'missing' };
   if (record.blocked_at) return { state: 'blocked' };
   if (record.publish_at && Number(record.publish_at) > now) return { state: 'scheduled', at: Number(record.publish_at) };
+  if (isRestricted(record)) return granted(req, 'p', shareKey(record)) ? { state: 'open', shared: true } : { state: 'private' };
   if (record.password_hash && !granted(req, 'f', record.id)) return { state: 'locked' };
   if (record.max_views && !granted(req, 'g', record.id)) {
     return Number(record.views) >= Number(record.max_views) ? { state: 'used' } : { state: 'once' };
@@ -66,7 +67,13 @@ function fileAccess(req, record, { now = Date.now() } = {}) {
   return { state: 'open' };
 }
 
-const isProtected = (record) => Boolean(record.password_hash || record.max_views);
+const isRestricted = (record) => Boolean(Number(record.restricted));
+
+const shareKey = (record) => `${record.id}e${Number(record.restricted) || 0}`;
+
+const nextEpoch = (current = 0) => Math.max(Number(current) + 1, Math.floor(Date.now() / 1000));
+
+const isProtected = (record) => Boolean(record.password_hash || record.max_views) || isRestricted(record);
 
 module.exports = {
   GRANT_MS,
@@ -79,4 +86,7 @@ module.exports = {
   fileAccess,
   isOwner,
   isProtected,
+  isRestricted,
+  shareKey,
+  nextEpoch,
 };

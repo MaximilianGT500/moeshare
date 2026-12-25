@@ -63,27 +63,31 @@ export function ClientSetupDialog({
   token,
   siteTitle,
   baseUrl,
+  username,
   onClose,
 }: {
   kind: ClientKind | null;
   token: string | null;
   siteTitle: string;
   baseUrl: string;
+  username?: string;
   onClose: () => void;
 }) {
   const phone = useMediaQuery('(max-width:599.95px)', { noSsr: true });
   const spec = CLIENTS.find((item) => item.kind === kind) || null;
   const open = Boolean(spec && token);
   const filename = spec ? clientFilename(spec.kind, siteSlug()) : '';
-  const script = spec && token ? clientScript(spec.kind, { site: siteTitle, baseUrl, token }) : '';
+  const script = spec && token ? clientScript(spec.kind, { site: siteTitle, baseUrl, token, username }) : '';
   const steps = spec ? clientSteps(spec.kind, filename) : [];
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth fullScreen={phone} slots={{ transition: GrowTransition }}>
       <DialogTitle>{spec ? t('{name} einrichten', { name: spec.name }) : ''}</DialogTitle>
       <DialogContent dividers>
-        <Box sx={{ display: 'grid', gap: 2.5 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2.5 }}>
           <Alert severity="warning">
-            {t('Das Token steht nur jetzt im Klartext da. Wer es hat, kann in dein Konto hochladen und Dateien löschen.')}
+            {spec?.kind === 'terminal'
+              ? t('Das Token steht nur jetzt im Klartext da. Wer es hat, kann in dein Konto hochladen.')
+              : t('Das Token steht nur jetzt im Klartext da. Wer es hat, kann in dein Konto hochladen und Dateien löschen.')}
           </Alert>
           {spec?.kind === 'shortcuts' && token ? (
             <ShortcutSteps baseUrl={baseUrl} token={token} />

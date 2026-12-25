@@ -12,9 +12,10 @@ import ImageRounded from '@mui/icons-material/ImageRounded';
 import MovieRounded from '@mui/icons-material/MovieRounded';
 import GraphicEqRounded from '@mui/icons-material/GraphicEqRounded';
 import TodayRounded from '@mui/icons-material/TodayRounded';
+import CloudUploadRounded from '@mui/icons-material/CloudUploadRounded';
 import LoginRounded from '@mui/icons-material/LoginRounded';
 import DashboardRounded from '@mui/icons-material/DashboardRounded';
-import type { HomeActivityDay, HomeOptions, HomeStatKey, HomeStats, SiteInfo } from '../../lib/types';
+import type { GuestInfo, HomeActivityDay, HomeOptions, HomeStatKey, HomeStats, SiteInfo } from '../../lib/types';
 import { AmbientBackdrop } from '../../components/Ambient';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { BrandMark } from '../../components/BrandMark';
@@ -48,6 +49,7 @@ interface HomeViewProps {
   stats: HomeStats;
   user: { username: string } | null;
   registration: boolean;
+  guests?: GuestInfo | null;
   preview?: boolean;
 }
 
@@ -204,7 +206,7 @@ function StatStrip({ stats }: { stats: HomeStats['stats'] }) {
   );
 }
 
-export function HomeView({ site, home, stats, user, registration, preview = false }: HomeViewProps) {
+export function HomeView({ site, home, stats, user, registration, guests = null, preview = false }: HomeViewProps) {
   const headline = home.headline || site.title;
   const inert = preview ? (event: MouseEvent) => event.preventDefault() : undefined;
   const activity = stats.activity && stats.activity.length ? stats.activity : null;
@@ -288,7 +290,7 @@ export function HomeView({ site, home, stats, user, registration, preview = fals
                 {home.text}
               </Typography>
             )}
-            {(user || home.signIn) && (
+            {(user || home.signIn || guests) && (
               <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mt: 4 }}>
                 {user ? (
                   <Button variant="contained" size="large" href="/dashboard" onClick={inert} startIcon={<DashboardRounded />}>
@@ -296,10 +298,23 @@ export function HomeView({ site, home, stats, user, registration, preview = fals
                   </Button>
                 ) : (
                   <>
-                    <Button variant="contained" size="large" href="/login" onClick={inert} startIcon={<LoginRounded />}>
-                      {t('Anmelden')}
-                    </Button>
-                    {registration && (
+                    {guests && (
+                      <Button variant="contained" size="large" href="/gast" onClick={inert} startIcon={<CloudUploadRounded />}>
+                        {t('Datei hochladen')}
+                      </Button>
+                    )}
+                    {home.signIn && (
+                      <Button
+                        variant={guests ? 'tonal' : 'contained'}
+                        size="large"
+                        href="/login"
+                        onClick={inert}
+                        startIcon={<LoginRounded />}
+                      >
+                        {t('Anmelden')}
+                      </Button>
+                    )}
+                    {home.signIn && registration && (
                       <Button variant="tonal" size="large" href="/register" onClick={inert}>
                         {t('Konto erstellen')}
                       </Button>

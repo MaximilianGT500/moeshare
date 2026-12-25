@@ -1,6 +1,6 @@
 import { t } from './i18n';
 
-export type ClientKind = 'flameshot' | 'spectacle' | 'macos' | 'curl' | 'shortcuts';
+export type ClientKind = 'flameshot' | 'spectacle' | 'macos' | 'curl' | 'terminal' | 'shortcuts';
 
 export interface ClientSpec {
   kind: ClientKind;
@@ -40,6 +40,13 @@ export const CLIENTS: ClientSpec[] = [
     script: false,
   },
   {
+    kind: 'terminal',
+    name: t('Eine Zeile im Terminal'),
+    platform: 'Linux, macOS, Windows',
+    description: t('Datei oder Ausgabe eines Befehls hochladen, zurück kommt nur der Link.'),
+    script: false,
+  },
+  {
     kind: 'curl',
     name: 'curl',
     platform: t('Kommandozeile'),
@@ -75,7 +82,10 @@ const LINUX_CLIPBOARD = [
   'echo "$LINK"',
 ];
 
-export function clientScript(kind: ClientKind, { site, baseUrl, token }: { site: string; baseUrl: string; token: string }): string {
+export function clientScript(
+  kind: ClientKind,
+  { site, baseUrl, token, username = '' }: { site: string; baseUrl: string; token: string; username?: string }
+): string {
   const uploadUrl = `${baseUrl}/upload`;
   if (kind === 'flameshot') {
     return [
@@ -109,6 +119,14 @@ export function clientScript(kind: ClientKind, { site, baseUrl, token }: { site:
       '',
     ].join('\n');
   }
+  if (kind === 'terminal') {
+    return [
+      `curl -u ${quote(`${username}:${token}`)} -T bild.png ${baseUrl}/up/`,
+      '',
+      `# ${t('Für die .bashrc oder .zshrc, danach reicht: hoch bild.png')}`,
+      `hoch() { curl -sS -u ${quote(`${username}:${token}`)} -T "$1" "${baseUrl}/up/"; }`,
+    ].join('\n');
+  }
   return `curl -H "Authorization: ${token}" -F "file=@bild.png" ${uploadUrl}`;
 }
 
@@ -136,6 +154,13 @@ export function clientSteps(kind: ClientKind, filename: string): string[] {
       t('Speichere das Skript, etwa als ~/bin/{file}, und mach es mit chmod +x ausführbar.', { file: filename }),
       t('In Kurzbefehle legst du einen Kurzbefehl mit der Aktion „Shell-Skript ausführen“ an, der das Skript startet.'),
       t('Unter Kurzbefehl-Details › Tastaturkurzbefehl hinzufügen legst du ihn auf eine Taste.'),
+    ];
+  }
+  if (kind === 'terminal') {
+    return [
+      t('Ausgaben gehen genauso: dmesg | curl … -T - {address}', { address: '…/up/dmesg.txt' }),
+      t('Angaben hängst du an die Adresse, zum Beispiel ?expires=7d&private=1&tags=arbeit.'),
+      t('In der PowerShell schreibst du curl.exe statt curl.'),
     ];
   }
   if (kind === 'curl') {

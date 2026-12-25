@@ -6,6 +6,8 @@ const logger = require('../lib/logger');
 const { badRequest, forbidden, notFound, tooManyRequests } = require('../lib/errors');
 const settings = require('./settingsService');
 const avatars = require('./avatarService');
+const ephemeral = require('../lib/ephemeral');
+const { translate } = require('../lib/i18n');
 
 const log = logger.scope('comments');
 
@@ -20,6 +22,8 @@ const PER_DAY = 40;
 const MAX_LINKS = 3;
 const GUEST_DELETE_MS = DAY_MS;
 const MAX_VISITORS = 20000;
+const REPLY_LIMIT = 500;
+const REPLY_NOTICE_MS = 10 * 60 * 1000;
 const URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<>]+/gi;
 
 const recent = new Map();
@@ -138,11 +142,42 @@ function present(row, authors, target, viewer, { token = null } = {}) {
     hidden: Boolean(row.hidden_at),
     mine,
     deletable: mine || (!row.user_id && fresh && Boolean(token)),
+    parentId: row.parent_id ? Number(row.parent_id) : null,
+    mark: markOf(row.mark),
+    removed: row.body === '',
   };
 }
 
+function markOf(raw) {
+  const text = String(raw || '');
+  const time = /^t:(\d{1,9})$/.exec(text);
+  if (time) return { at: Number(time[1]) / 1000 };
+  const point = /^p:(\d{1,4}),(\d{1,4})$/.exec(text);
+  return point ? { x: Number(point[1]) / 10, y: Number(point[2]) / 10 } : null;
+}
+
+function cleanMark(value, target) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object') throw badRequest('Ungültige Markierung.', { field: 'mark' });
+  if (value.at !== undefined && ['video', 'audio'].includes(target.type)) {
+    const at = Number(value.at);
+    if (!Number.isFinite(at) || at < 0 || at > 1000000) throw badRequest('Ungültiger Zeitpunkt.', { field: 'mark' });
+    return `t:${Math.round(at * 1000)}`;
+  }
+  if (value.x !== undefined && target.type === 'image') {
+    const [x, y] = [Number(value.x), Number(value.y)];
+    if (![x, y].every((part) => Number.isFinite(part) && part >= 0 && part <= 100))
+      throw badRequest('Ungültige Stelle im Bild.', { field: 'mark' });
+    return `p:${Math.round(x * 10)},${Math.round(y * 10)}`;
+  }
+  throw badRequest('Hier lässt sich nichts markieren.', { field: 'mark' });
+}
+
 async function count(kind, refId) {
-  return db.count('SELECT COUNT(*) FROM comments WHERE kind = ? AND ref_id = ? AND hidden_at IS NULL', [kind, Number(refId)]);
+  return db.count("SELECT COUNT(*) FROM comments WHERE kind = ? AND ref_id = ? AND hidden_at IS NULL AND body <> ''", [
+    kind,
+    Number(refId),
+  ]);
 }
 
 async function totals(kind, refIds) {
@@ -159,7 +194,7 @@ async function list(target, viewer, { before = null } = {}) {
   if (!KINDS.has(target.kind)) throw notFound('Unbekannte Art.');
   const allowed = rights(target, viewer);
   if (!allowed.enabled) return { ...allowed, comments: [], more: false, total: 0 };
-  const conditions = ['kind = ?', 'ref_id = ?'];
+  const conditions = ['kind = ?', 'ref_id = ?', 'parent_id IS NULL'];
   const params = [target.kind, Number(target.id)];
   if (!allowed.moderate) {
     conditions.push('(hidden_at IS NULL OR user_id = ?)');
@@ -171,10 +206,20 @@ async function list(target, viewer, { before = null } = {}) {
   }
   const rows = await db.all(`SELECT * FROM comments WHERE ${conditions.join(' AND ')} ORDER BY id DESC LIMIT ?`, [...params, PAGE + 1]);
   const page = rows.slice(0, PAGE).reverse();
-  const authors = await authorsOf(page);
+  const replies = page.length
+    ? await db.all(
+        `SELECT * FROM comments WHERE parent_id IN (${page.map(() => '?').join(', ')})${
+          allowed.moderate ? '' : ' AND (hidden_at IS NULL OR user_id = ?)'
+        } ORDER BY id LIMIT ${REPLY_LIMIT}`,
+        [...page.map((row) => row.id), ...(allowed.moderate ? [] : [viewer ? Number(viewer.id) : -1])]
+      )
+    : [];
+  const all = [...page, ...replies];
+  const authors = await authorsOf(all);
   return {
     ...allowed,
-    comments: page.map((row) => present(row, authors, target, viewer)),
+    marks: target.kind === 'f' && ['video', 'audio', 'image'].includes(target.type) ? target.type : null,
+    comments: all.map((row) => present(row, authors, target, viewer)),
     more: rows.length > PAGE,
     total: await count(target.kind, target.id),
   };
@@ -183,6 +228,42 @@ async function list(target, viewer, { before = null } = {}) {
 async function note(ownerId, kind, refId, now) {
   await db.insertIgnore('reaction_notices', { user_id: ownerId, kind, ref_id: refId, reactions: 0, comments: 0, first_at: now });
   await db.run('UPDATE reaction_notices SET comments = comments + 1 WHERE user_id = ? AND kind = ? AND ref_id = ?', [ownerId, kind, refId]);
+}
+
+async function parentFor(target, value) {
+  if (value === undefined || value === null || value === '') return null;
+  const row = await db.get('SELECT * FROM comments WHERE id = ? AND kind = ? AND ref_id = ?', [
+    Number(value) || 0,
+    target.kind,
+    Number(target.id),
+  ]);
+  if (!row || row.hidden_at) throw notFound('Den Kommentar, auf den du antwortest, gibt es nicht mehr.');
+  if (!row.parent_id) return { root: row, answered: row };
+  const root = await db.get('SELECT * FROM comments WHERE id = ?', [row.parent_id]);
+  if (!root || root.hidden_at) throw notFound('Den Kommentar, auf den du antwortest, gibt es nicht mehr.');
+  return { root, answered: row };
+}
+
+async function tellAuthor(target, parent, comment, viewer) {
+  const receiver = parent.answered.user_id ? Number(parent.answered.user_id) : null;
+  if (!receiver || (viewer && receiver === Number(viewer.id)) || receiver === Number(target.ownerId)) return;
+  const token = await ephemeral.acquire(`reply:${receiver}:${parent.root.id}`, REPLY_NOTICE_MS).catch(() => null);
+  if (!token) return;
+  const mail = require('./mailService');
+  await mail.notifyUser(receiver, 'comments', (language) => {
+    const t = (text, values) => translate(language, text, values);
+    const title = t('{name} hat dir geantwortet', { name: comment.name || t('Jemand') });
+    const excerpt = comment.body.length > 200 ? `${comment.body.slice(0, 200).trimEnd()}…` : comment.body;
+    const url = `${target.url || settings.get('site.baseUrl')}#kommentare`;
+    return {
+      subject: title,
+      title,
+      paragraphs: [t('Zu „{name}“:', { name: target.name || '' }), excerpt],
+      button: { label: t('Kommentare lesen'), url },
+      footer: t('Diese Hinweise schaltest du unter Konto › Einstellungen ab.'),
+      push: { title, body: excerpt, url, tag: `reply-${parent.root.id}` },
+    };
+  });
 }
 
 async function create(target, input, req, { now = Date.now() } = {}) {
@@ -197,6 +278,8 @@ async function create(target, input, req, { now = Date.now() } = {}) {
   const name = viewer ? null : cleanName(input && input.name);
   assertWords(body, name || '');
   assertLinks(body, !viewer);
+  const parent = await parentFor(target, input && input.parentId);
+  const mark = parent ? null : cleanMark(input && input.mark, target);
   throttle(viewer ? `u${viewer.id}` : visitor(req), now);
   const token = viewer ? null : crypto.randomBytes(18).toString('base64url');
   const id = await db.insertRow('comments', {
@@ -207,6 +290,8 @@ async function create(target, input, req, { now = Date.now() } = {}) {
     body,
     created_at: now,
     author_key: token ? hashOf(token) : null,
+    parent_id: parent ? Number(parent.root.id) : null,
+    mark,
   });
   if (target.ownerId && !(viewer && Number(viewer.id) === Number(target.ownerId))) {
     await note(Number(target.ownerId), target.kind, Number(target.id), now).catch((error) =>
@@ -215,7 +300,10 @@ async function create(target, input, req, { now = Date.now() } = {}) {
   }
   const row = await db.get('SELECT * FROM comments WHERE id = ?', [id]);
   const authors = await authorsOf([row]);
-  return { comment: present(row, authors, target, viewer, { token }), token, total: await count(target.kind, target.id) };
+  const comment = present(row, authors, target, viewer, { token });
+  if (parent)
+    await tellAuthor(target, parent, comment, viewer).catch((error) => log.debug('Hinweis auf eine Antwort nicht gesendet', { error }));
+  return { comment, token, total: await count(target.kind, target.id) };
 }
 
 async function find(id) {
@@ -245,8 +333,18 @@ async function remove(id, viewer, { token = null } = {}) {
     crypto.timingSafeEqual(Buffer.from(hashOf(token)), Buffer.from(String(row.author_key)));
   const moderator = Boolean(viewer && (viewer.isAdmin || Number(viewer.id) === ownerId));
   if (!author && !guest && !moderator) throw forbidden('Diesen Kommentar darfst du nicht löschen.');
-  await db.run('DELETE FROM comments WHERE id = ?', [row.id]);
-  return { row, ownerId, byModerator: moderator && !author && !guest };
+  const byModerator = moderator && !author && !guest;
+  const answers = await db.count('SELECT COUNT(*) FROM comments WHERE parent_id = ?', [row.id]);
+  if (answers && !moderator) {
+    await db.run("UPDATE comments SET body = '', user_id = NULL, name = NULL, author_key = NULL, mark = NULL WHERE id = ?", [row.id]);
+    return { row, ownerId, byModerator, kept: true };
+  }
+  await db.run('DELETE FROM comments WHERE id = ? OR parent_id = ?', [row.id, row.id]);
+  if (row.parent_id) {
+    const left = await db.count('SELECT COUNT(*) FROM comments WHERE parent_id = ?', [row.parent_id]);
+    if (!left) await db.run("DELETE FROM comments WHERE id = ? AND body = ''", [row.parent_id]);
+  }
+  return { row, ownerId, byModerator, kept: false };
 }
 
 async function hide(id, viewer, hidden) {
@@ -270,7 +368,7 @@ async function recentFor(userId, { limit = 20 } = {}) {
     `SELECT c.*, f.slug, f.filename, f.title AS file_title, f.original_name FROM comments c
      LEFT JOIN file_data f ON c.kind = 'f' AND f.id = c.ref_id
      LEFT JOIN albums a ON c.kind = 'a' AND a.id = c.ref_id
-     WHERE (c.kind = 'f' AND f.username = ? AND f.deleted_at IS NULL) OR (c.kind = 'a' AND a.user_id = ?)
+     WHERE c.body <> '' AND ((c.kind = 'f' AND f.username = ? AND f.deleted_at IS NULL) OR (c.kind = 'a' AND a.user_id = ?))
      ORDER BY c.id DESC LIMIT ?`,
     [user.username, userId, Math.max(1, Math.min(50, Number(limit) || 20))]
   );

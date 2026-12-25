@@ -66,7 +66,10 @@ function fileEntry(file, { t, absolute }) {
     html,
     enclosure:
       !warned && !file.locked && file.direct && MEDIA.has(file.type)
-        ? { url: absolute(file.direct), type: mime.lookup(file.direct.split('?')[0]) || `${file.type}/*` }
+        ? {
+            url: absolute(file.direct),
+            type: /\/preview\/[^/]+$/.test(file.direct) ? 'image/webp' : mime.lookup(file.direct.split('?')[0]) || `${file.type}/*`,
+          }
         : null,
   };
 }

@@ -15,7 +15,7 @@ const quota = require('../services/quotaService');
 const audit = require('../services/auditService');
 
 const router = express.Router();
-const signedIn = requireApi();
+const signedIn = requireApi({ scope: 'upload' });
 
 const createLimiter = limiter({ windowMs: 10 * 60 * 1000, limit: 20, message: 'Zu viele neue QR-Codes. Warte ein paar Minuten.' });
 const uploadLimiter = limiter({

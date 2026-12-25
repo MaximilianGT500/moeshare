@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import HideImageRounded from '@mui/icons-material/HideImageRounded';
+import LockRounded from '@mui/icons-material/LockRounded';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import ConstructionRounded from '@mui/icons-material/ConstructionRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
@@ -126,7 +127,7 @@ export function NotFoundPage() {
           <Maintenance message={boot.message} signedIn={Boolean(boot.signedIn)} />
         ) : (
           <Box>
-            <EmptyStack icon={boot.scheduled ? <ScheduleRounded /> : <HideImageRounded />} />
+            <EmptyStack icon={boot.scheduled ? <ScheduleRounded /> : boot.private ? <LockRounded /> : <HideImageRounded />} />
             <m.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -138,13 +139,15 @@ export function NotFoundPage() {
               <Typography variant="body1" sx={{ color: 'text.secondary', mt: 1.5, maxWidth: 460, mx: 'auto' }}>
                 {boot.scheduled
                   ? t('Bis dahin gibt es hier noch nichts zu sehen. Schau dann einfach wieder vorbei.')
-                  : missing
-                    ? t(
-                        'Vielleicht wurde die Datei gelöscht oder der Link ist unvollständig. Prüfe die Adresse oder frag nach einem neuen Link.'
-                      )
-                    : boot.requestId
-                      ? t('Lade die Seite neu. Bleibt der Fehler, findest du die Ursache im Server-Log unter der Fehler-ID unten.')
-                      : t('Lade die Seite neu. Bleibt der Fehler, steht im Server-Log, was passiert ist.')}
+                  : boot.private
+                    ? t('Ansehen lässt sie sich nur über einen Freigabelink. Frag die Person danach, von der du diese Adresse hast.')
+                    : missing
+                      ? t(
+                          'Vielleicht wurde die Datei gelöscht oder der Link ist unvollständig. Prüfe die Adresse oder frag nach einem neuen Link.'
+                        )
+                      : boot.requestId
+                        ? t('Lade die Seite neu. Bleibt der Fehler, findest du die Ursache im Server-Log unter der Fehler-ID unten.')
+                        : t('Lade die Seite neu. Bleibt der Fehler, steht im Server-Log, was passiert ist.')}
               </Typography>
               <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center', mt: 4, flexWrap: 'wrap' }}>
                 <Button
@@ -161,7 +164,7 @@ export function NotFoundPage() {
               <Typography
                 variant="caption"
                 component="p"
-                sx={{ color: 'text.secondary', mt: 4, opacity: 0.7, display: boot.scheduled ? 'none' : undefined }}
+                sx={{ color: 'text.secondary', mt: 4, opacity: 0.7, display: boot.scheduled || boot.private ? 'none' : undefined }}
               >
                 {boot.requestId
                   ? rich(

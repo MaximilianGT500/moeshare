@@ -27,6 +27,7 @@ import { ThemeModeSelector, ThemeToggleButton } from './ThemeToggle';
 import { LanguageSelector } from './LanguageSwitch';
 import { UserAvatar } from './UserAvatar';
 import { CommandPalette } from './CommandPalette';
+import { BellButton, BellPanel, useBell } from './Bell';
 import { openPalette, paletteShortcut } from '../lib/palette';
 import type { SessionUser, SiteInfo } from '../lib/types';
 import { mix } from '../lib/color';
@@ -233,10 +234,12 @@ export function AppShell({
   const items = navItems(user);
   const scrolled = useScrollTrigger({ disableHysteresis: true, threshold: 4 });
   const bottomNav = items.length > 1;
+  const bell = useBell();
 
   return (
     <Box sx={{ minHeight: '100dvh' }}>
       <CommandPalette user={user} />
+      <BellPanel bell={bell} />
       <Box
         component="nav"
         aria-label={t('Hauptnavigation')}
@@ -271,6 +274,7 @@ export function AppShell({
           ))}
         </Box>
         <Box sx={{ flex: 1 }} />
+        <BellButton bell={bell} />
         <ThemeToggleButton />
         <AccountButton user={user} summary={accountSummary} />
         {site.version && (
@@ -305,6 +309,7 @@ export function AppShell({
         </Box>
         <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center' }}>{topBar}</Box>
         <Box sx={{ display: { xs: contextual ? 'none' : 'flex', md: 'none' }, alignItems: 'center' }}>
+          <BellButton bell={bell} size="small" />
           <AccountButton user={user} summary={accountSummary} size={34} />
         </Box>
       </Box>

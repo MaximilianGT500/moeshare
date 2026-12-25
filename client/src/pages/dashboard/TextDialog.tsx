@@ -25,6 +25,7 @@ import { GrowTransition } from '../../components/transitions';
 import {
   AddressField,
   ExpirySelect,
+  PrivateSwitch,
   ProtectionFields,
   TagInput,
   UrlStyleSelect,
@@ -253,6 +254,11 @@ export function TextDialog({
               onChange={(next) => setPrefs({ ...prefs, ...next })}
               onceHelp={t('Nach dem ersten Öffnen ist der Text für alle anderen weg.')}
             />
+            <PrivateSwitch
+              checked={prefs.private ?? Boolean(info.private)}
+              onChange={(value) => setPrefs({ ...prefs, private: value === Boolean(info.private) ? null : value })}
+              shareLinks={Boolean(info.shareLinks)}
+            />
             {info.customAddresses && (
               <AddressField
                 label={t('Eigene Adresse (optional)')}
@@ -270,12 +276,13 @@ export function TextDialog({
                 value={prefs.urlStyle}
                 onChange={(urlStyle) => setPrefs({ ...prefs, urlStyle })}
                 includeDefault={t('Standard ({value})', { value: urlStyleLabel(info.urlStyle) })}
+                examples
               />
             )}
             <TagInput value={prefs.tags} onChange={(next) => setPrefs({ ...prefs, tags: next })} suggestions={tags} />
           </Box>
         </Collapse>
-        {!more && (prefs.expires || prefs.passwordEnabled || prefs.once || encrypt) && (
+        {!more && (prefs.expires || prefs.passwordEnabled || prefs.once || prefs.private !== null || encrypt) && (
           <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
             {t('Zusätzliche Optionen sind gesetzt.')}
           </Typography>

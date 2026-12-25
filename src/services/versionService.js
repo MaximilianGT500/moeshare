@@ -76,7 +76,7 @@ async function drop(record, row) {
   await db.run('DELETE FROM file_versions WHERE id = ?', [row.id]);
 }
 
-async function replace(record, filename, { originalName, note = null, scanStatus = null, exif } = {}) {
+async function replace(record, filename, { originalName, note = null, scanStatus = null, exif, projection } = {}) {
   const { file } = filePaths(record.username, filename);
   const { size } = await fsp.stat(file);
   const sha256 = await hashFile(file);
@@ -88,7 +88,8 @@ async function replace(record, filename, { originalName, note = null, scanStatus
     await tx.run(
       `UPDATE file_data SET filename = ?, slug = ?, size_bytes = ?, original_name = ?, sha256 = ?, deduped = 0, resolution_width = 0,
        resolution_height = 0, dominant_color = '#ffffff', storage = 'local', variants = NULL, version = ?, version_at = ?, scan_status = ?,
-       exif = ?, waveform = NULL, audio_meta = NULL, palette = NULL, poster_ms = NULL WHERE id = ?`,
+       exif = ?, waveform = NULL, audio_meta = NULL, palette = NULL, poster_ms = NULL, projection = ?, recognized = NULL, duration_ms = NULL
+       WHERE id = ?`,
       [
         filename,
         record.slug || record.filename,
@@ -99,6 +100,7 @@ async function replace(record, filename, { originalName, note = null, scanStatus
         now,
         scanStatus,
         exif === undefined ? record.exif || null : exif,
+        projection === undefined ? record.projection || null : projection,
         record.id,
       ]
     );
@@ -131,7 +133,8 @@ async function restore(record, versionId) {
     await tx.insertRow('file_versions', archived(record, now));
     await tx.run(
       `UPDATE file_data SET filename = ?, size_bytes = ?, original_name = ?, sha256 = ?, deduped = 0, resolution_width = ?, resolution_height = ?,
-       dominant_color = ?, storage = ?, variants = ?, version = ?, version_at = ?, exif = NULL, waveform = NULL, audio_meta = NULL, palette = NULL, poster_ms = NULL WHERE id = ?`,
+       dominant_color = ?, storage = ?, variants = ?, version = ?, version_at = ?, exif = NULL, waveform = NULL, audio_meta = NULL, palette = NULL, poster_ms = NULL, projection = NULL,
+       recognized = NULL, duration_ms = NULL WHERE id = ?`,
       [
         row.filename,
         Number(row.size_bytes) || 0,

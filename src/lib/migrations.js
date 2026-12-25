@@ -464,6 +464,19 @@ const MIGRATIONS = [
       await createIndexes(db, 'file_data');
     },
   },
+  {
+    version: 18,
+    name: 'Texterkennung, Mitteilungen, private Dateien, Freigabelinks, Antworten auf Kommentare, Album-Abos und Link-Vorschauen',
+    async up(db) {
+      await addColumns(db, 'file_data', ['recognized', 'duration_ms', 'projection', 'restricted']);
+      await addColumns(db, 'links', ['card']);
+      await addColumns(db, 'albums', ['request_id']);
+      await addColumns(db, 'comments', ['parent_id', 'mark']);
+      await addColumns(db, 'file_search', ['layout', 'source']);
+      for (const table of ['notifications', 'share_links', 'album_subscribers']) await createTable(db, table);
+      for (const table of ['file_data', 'comments']) await createIndexes(db, table);
+    },
+  },
 ];
 
 const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

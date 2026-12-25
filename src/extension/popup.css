@@ -1,0 +1,209 @@
+:root {
+  color-scheme: light dark;
+  --surface: #fdf7ff;
+  --card: #f1eaf6;
+  --text: #1d1a23;
+  --soft: #5b5563;
+  --accent: #6750a4;
+  --on-accent: #ffffff;
+  --line: #cbc4d0;
+  --bad: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #15121b;
+    --card: #231f2b;
+    --text: #e7e0ed;
+    --soft: #b3abbd;
+    --accent: #cfbcff;
+    --on-accent: #381e72;
+    --line: #494453;
+    --bad: #ffb4ab;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  width: 340px;
+  margin: 0;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+header div {
+  flex: 1;
+  min-width: 0;
+}
+h1 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+}
+header a {
+  color: var(--soft);
+  font-size: 12px;
+  text-decoration: none;
+}
+button,
+select,
+input[type='url'],
+input[type='password'] {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 0;
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: var(--card);
+  cursor: pointer;
+}
+button:hover {
+  filter: brightness(1.06);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.icon {
+  padding: 8px;
+  background: transparent;
+  line-height: 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.grid button {
+  min-height: 52px;
+  text-align: left;
+  font-weight: 600;
+}
+#settings {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border-radius: 16px;
+  background: var(--card);
+}
+#settings[hidden] {
+  display: none;
+}
+#settings label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+input[type='url'],
+input[type='password'],
+select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+#save {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.drop {
+  display: block;
+  margin: 10px 0;
+  padding: 18px;
+  border: 2px dashed var(--line);
+  border-radius: 16px;
+  text-align: center;
+  color: var(--soft);
+  cursor: pointer;
+}
+.drop.over {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.drop input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.drop:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.row {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+}
+.inline {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 12px;
+  accent-color: var(--accent);
+}
+progress[hidden] {
+  display: none;
+}
+#status {
+  min-height: 20px;
+  margin: 10px 0 4px;
+  color: var(--soft);
+}
+#status.bad {
+  color: var(--bad);
+}
+#recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#recent li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+#recent a {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+#recent button {
+  padding: 6px 10px;
+  font-size: 12px;
+}

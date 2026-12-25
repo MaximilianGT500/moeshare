@@ -7,9 +7,10 @@ const comments = require('../services/commentService');
 const audit = require('../services/auditService');
 
 const router = express.Router();
-const signedIn = requireApi();
+const readable = requireApi({ scope: 'read' });
+const editing = requireApi({ scope: 'edit' });
 
-router.get('/api/comments/recent', signedIn, async (req, res) => {
+router.get('/api/comments/recent', readable, async (req, res) => {
   res.json({
     enabled: comments.enabled(),
     mode: comments.mode(),
@@ -28,10 +29,10 @@ router.delete('/api/comments/:id', sameOriginOnly, async (req, res) => {
       details: { kind: removed.row.kind === 'a' ? 'album' : 'file', excerpt: String(removed.row.body).slice(0, 80) },
     });
   }
-  res.json({ ok: true });
+  res.json({ ok: true, kept: Boolean(removed.kept) });
 });
 
-router.patch('/api/comments/:id', signedIn, async (req, res) => {
+router.patch('/api/comments/:id', editing, async (req, res) => {
   const body = req.body || {};
   if (typeof body.hidden !== 'boolean') throw badRequest('Erwartet wird an oder aus.', { field: 'hidden' });
   res.json({ ok: true, comment: await comments.hide(req.params.id, req.user, body.hidden) });
