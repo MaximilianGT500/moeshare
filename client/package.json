@@ -24,7 +24,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-transition-group": "^4.4.5",
-    "simple-icons": "^16.41.0",
+    "simple-icons": "^16.42.0",
     "three": "^0.188.0",
     "uqr": "^0.1.3"
   },
