@@ -12,7 +12,7 @@
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
-    "@fontsource/geist-mono": "^5.3.1",
+    "@fontsource/geist-mono": "^6.0.1",
     "@fontsource/m-plus-rounded-1c": "^5.3.1",
     "@material/material-color-utilities": "^0.4.0",
     "@mui/icons-material": "^9.6.0",
